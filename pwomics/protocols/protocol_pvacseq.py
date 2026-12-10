@@ -55,9 +55,6 @@ class ProtPVACSeq(GATKPreparationMixin, EMProtocol):
     - frameshifts (the novel sequence runs up to the first stop codon),
     - stop-lost variants (the protein is extended).
 
-    Optionally, the junction peptides of an Arriba FusionReport are added,
-    so that a single table gathers every candidate of the sample.
-
 
     ---------------------------------------------------------------------
     Workflow
@@ -102,7 +99,7 @@ class ProtPVACSeq(GATKPreparationMixin, EMProtocol):
         - candidates.csv: one row per unique mutant peptide. The first three
           columns are ``seq,symbol,FPKM`` as in the reference pipeline,
           followed by variant type, transcript, protein change, genomic
-          variant, wild-type peptide and source (pVACseq or Arriba).
+          variant, wild-type peptide and source (pVACseq).
         - mutations.tsv: every peptide and transcript effect (not deduplicated).
         - peptides.fasta: unique mutant peptides.
         - annotated.vcf (VEP) and pvacseq_peptides.fasta (raw pVACseq output)
@@ -143,9 +140,6 @@ class ProtPVACSeq(GATKPreparationMixin, EMProtocol):
         form.addParam('genomeIndex', StringParam, label='Genome:',
                       help='Genome of the set. Click the wand to choose it; it can be left empty '
                            'when the set contains a single genome.')
-        form.addParam('inputFusions', PointerParam, pointerClass='FusionReport', allowsNull=True,
-                      label='Arriba fusions (optional):',
-                      help='Add the fusion junction peptides of the Arriba protocol to the candidates.')
         form.addParam('inputExpression', PointerParam, pointerClass='RNASeqExpression', allowsNull=True,
                       label='Cufflinks/Cuffdiff expression (optional):',
                       help='Adds the FPKM of each gene symbol, as in the reference pipeline.')
@@ -272,9 +266,6 @@ class ProtPVACSeq(GATKPreparationMixin, EMProtocol):
                 self.inputExpression.get().getFileName(), column)
         variants = self.readVariantIndex(self._getAnnotatedVcf())
         rows = self.readPvacseqPeptides(self._getRawPeptides(), variants)
-        fusions = self.inputFusions.get()
-        if fusions is not None:
-            rows.extend(self.readFusionPeptides(fusions.getPeptidesFile()))
         counts = self.writeReport(rows, self._getOutputDir(), expression,
                                   self.minimumFPKM.get() if expression else 0)
         settings = self._readSettings()
@@ -294,7 +285,7 @@ class ProtPVACSeq(GATKPreparationMixin, EMProtocol):
             expressionColumn=settings.get('expressionColumn') or None,
             minimumFPKM=self.minimumFPKM.get() if self.inputExpression.get() is not None else 0)
         self._defineOutputs(outputMutations=output)
-        for pointer in (self.inputVCF, self.inputGenomes, self.inputFusions, self.inputExpression):
+        for pointer in (self.inputVCF, self.inputGenomes, self.inputExpression):
             if pointer.get() is not None:
                 self._defineSourceRelation(pointer, output)
 
@@ -410,18 +401,6 @@ class ProtPVACSeq(GATKPreparationMixin, EMProtocol):
                          'index': match.group('index')})
         for row in rows:
             row['wt_seq'] = wildtypes.get(row.pop('index'), '')
-        return rows
-
-    @staticmethod
-    def readFusionPeptides(path):
-        rows = []
-        with open(path, newline='') as handle:
-            for row in csv.DictReader(handle):
-                rows.append({'effect_id': row['fusion_id'], 'seq': row['seq'], 'symbol': row['symbol'],
-                             'variant_type': 'fusion_{}'.format(row['reading_frame']), 'transcript': '',
-                             'protein_change': row['window'],
-                             'variant': '{}|{}'.format(row['breakpoint1'], row['breakpoint2']),
-                             'wt_seq': '', 'source': 'Arriba'})
         return rows
 
     @classmethod
@@ -553,9 +532,6 @@ class ProtPVACSeq(GATKPreparationMixin, EMProtocol):
 
     def _validateOptionalInputs(self):
         errors = []
-        fusions = self.inputFusions.get()
-        if fusions is not None and not (fusions.getPeptidesFile() and os.path.isfile(fusions.getPeptidesFile())):
-            errors.append('The Arriba fusion peptides file is missing.')
         if self.inputExpression.get() is not None:
             minimum = self.minimumFPKM.get()
             if minimum is None or not math.isfinite(minimum) or minimum < 0:

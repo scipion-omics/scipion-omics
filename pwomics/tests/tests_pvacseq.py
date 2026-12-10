@@ -27,7 +27,7 @@ import tempfile
 import unittest
 
 from pwomics.objects import VCFFile
-from pwomics.protocols import ProtArriba, ProtPVACSeq
+from pwomics.protocols import ProtPVACSeq
 
 CSQ = ('##INFO=<ID=CSQ,Number=.,Type=String,Description="Consequence annotations from Ensembl VEP. '
        'Format: Allele|Consequence|SYMBOL|Feature|Protein_position|Amino_acids|FrameshiftSequence|'
@@ -103,34 +103,23 @@ class TestPVACSeqHelpers(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'Unexpected pVACseq FASTA header'):
             ProtPVACSeq.readPvacseqPeptides(path)
 
-    def testReportWithFusionsAndExpression(self):
+    def testReportWithExpression(self):
         rows = ProtPVACSeq.readPvacseqPeptides(self.fasta, ProtPVACSeq.readVariantIndex(self.vcf))
-        fusion = dict.fromkeys(ProtArriba.PEPTIDE_COLUMNS, '')
-        fusion.update({'seq': 'SATGFKQSSKALQRPVASDFEPQGL', 'symbol': 'BCR--ABL1', 'fusion_id': 'fusion_1',
-                       'reading_frame': 'in-frame', 'breakpoint1': '22:1', 'breakpoint2': '9:2',
-                       'window': 'SATGFKQSSKAL|QRPVASDFEPQGL'})
-        peptides = os.path.join(self.work.name, 'fusion_peptides.csv')
-        with open(peptides, 'w', newline='') as handle:
-            writer = csv.DictWriter(handle, ProtArriba.PEPTIDE_COLUMNS)
-            writer.writeheader()
-            writer.writerow(fusion)
-        rows.extend(ProtPVACSeq.readFusionPeptides(peptides))
         rows.append(dict(rows[0], seq='HARGXLK'))
-        expression = {'CROCC': 5.0, 'ARH': 0.5, 'BCR--ABL1': 2.0}
+        expression = {'CROCC': 5.0, 'ARH': 0.5}
         out = os.path.join(self.work.name, 'out')
         counts = ProtPVACSeq.writeReport(rows, out, expression)
-        self.assertEqual(counts, {'effects': 5, 'peptides': 4, 'belowFPKM': 0, 'invalid': 1})
+        self.assertEqual(counts, {'effects': 4, 'peptides': 3, 'belowFPKM': 0, 'invalid': 1})
         candidates = self.readCsv(os.path.join(out, 'candidates.csv'))
         self.assertEqual(list(candidates[0])[:3], ['seq', 'symbol', 'FPKM'])
-        self.assertEqual([row['symbol'] for row in candidates], ['CROCC', 'ARH', 'ACTL8', 'BCR--ABL1'])
+        self.assertEqual([row['symbol'] for row in candidates], ['CROCC', 'ARH', 'ACTL8'])
         self.assertEqual(candidates[2]['FPKM'], '0.0')
-        self.assertEqual(candidates[3]['source'], 'Arriba')
-        self.assertEqual(candidates[3]['variant_type'], 'fusion_in-frame')
+        self.assertEqual({row['source'] for row in candidates}, {'pVACseq'})
         # Unexpressed symbols count as 0 and are removed by a minimum FPKM.
         counts = ProtPVACSeq.writeReport(rows, out, expression, minimumFPKM=1)
-        self.assertEqual(counts, {'effects': 2, 'peptides': 2, 'belowFPKM': 3, 'invalid': 1})
+        self.assertEqual(counts, {'effects': 1, 'peptides': 1, 'belowFPKM': 3, 'invalid': 1})
         self.assertEqual([row['symbol'] for row in self.readCsv(os.path.join(out, 'candidates.csv'))],
-                         ['CROCC', 'BCR--ABL1'])
+                         ['CROCC'])
 
     def testReportWithoutExpressionDeduplicates(self):
         rows = ProtPVACSeq.readPvacseqPeptides(self.fasta, ProtPVACSeq.readVariantIndex(self.vcf))

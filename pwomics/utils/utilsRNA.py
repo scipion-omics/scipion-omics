@@ -37,7 +37,7 @@ import zlib
 from itertools import islice, zip_longest
 
 from pwomics import Plugin
-from pwomics.constants import ARRIBA_DIC, CUFFLINKS_DIC, PVACTOOLS_DIC, RNASEQ_DIC
+from pwomics.constants import CUFFLINKS_DIC, PVACTOOLS_DIC, RNASEQ_DIC
 from pwomics.utils import assertHandle
 
 
@@ -454,12 +454,10 @@ class GATKPreparationMixin:
 
     @staticmethod
     def getToolEnvironment(program):
-        """Conda environment providing a program: Cufflinks, Arriba and pVACtools
+        """Conda environment providing a program: Cufflinks and pVACtools
         cannot be solved together with the RNA-seq tools and have their own."""
         if program in ('cufflinks', 'cuffdiff'):
             return CUFFLINKS_DIC
-        if program == 'arriba' or program.endswith('fusions_to_vcf.sh'):
-            return ARRIBA_DIC
         if program in ('pvacseq', 'pvacfuse'):
             return PVACTOOLS_DIC
         return RNASEQ_DIC

@@ -38,7 +38,6 @@ PICARD_DIC = {'name': 'picard', 'version': '3.4.0'}
 GATK_DIC = {'name': 'gatk4', 'version': '4.6.2.0'}
 CUFFLINKS_DIC = {'name': 'cufflinks','version': '2.2.1','home': 'CUFFLINKS_HOME'}
 VEP_DIC = {'name': 'ensembl-vep', 'version': '116.3'}
-ARRIBA_DIC = {'name': 'arriba', 'version': '2.5.1', 'home': 'ARRIBA_HOME'}
 PVACTOOLS_DIC = {'name': 'pvactools', 'version': '7.1.7', 'home': 'PVACTOOLS_HOME'}
 # ---------------- Antimicrobial target workflow ----------------
 # Membrane topology prediction. TMbed (Apache-2.0) is the default and needs no licence;

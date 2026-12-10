@@ -47,7 +47,6 @@ class Plugin(pwem.Plugin):
     def _defineVariables(cls):
         cls._defineEmVar(RNASEQ_DIC['home'], cls.getEnvName(RNASEQ_DIC))
         cls._defineEmVar(CUFFLINKS_DIC['home'], cls.getEnvName(CUFFLINKS_DIC))
-        cls._defineEmVar(ARRIBA_DIC['home'], cls.getEnvName(ARRIBA_DIC))
         cls._defineEmVar(PVACTOOLS_DIC['home'], cls.getEnvName(PVACTOOLS_DIC))
         cls._defineEmVar(TMBED_DIC['home'], cls.getEnvName(TMBED_DIC))
         cls._defineEmVar(AMRTARGETS_DIC['home'], cls.getEnvName(AMRTARGETS_DIC))
@@ -66,7 +65,6 @@ class Plugin(pwem.Plugin):
     def defineBinaries(cls, env):
         cls.addRNASeqPackage(env)
         cls.addCufflinksPackage(env)
-        cls.addArribaPackage(env)
         cls.addPVACtoolsPackage(env)
         cls.addTMbedPackage(env)
         cls.addAMRTargetsPackage(env)
@@ -266,27 +264,6 @@ class Plugin(pwem.Plugin):
             else:
                 result = subprocess.check_output(fullProgram + args, cwd=cwd, shell=True, text=True)
         return result
-
-    @classmethod
-    def addArribaPackage(cls, env, default=True):
-        # Arriba cannot be solved together with the RNA-seq environment
-        # (zlib/openssl pins), so it has its own environment.
-        installer = InstallHelper(
-            ARRIBA_DIC['name'],
-            packageHome=cls.getVar(ARRIBA_DIC['home']),
-            packageVersion=ARRIBA_DIC['version']
-        )
-
-        installer.addCommand(
-            f'conda create -y -n {cls.getEnvName(ARRIBA_DIC)} '
-            f'-c conda-forge -c bioconda '
-            f'arriba={ARRIBA_DIC["version"]} samtools={SAMTOOLS_DIC["version"]}',
-            'ARRIBA_ENV_CREATED'
-        ).addPackage(
-            env,
-            dependencies=['conda'],
-            default=default
-        )
 
     @classmethod
     def addPVACtoolsPackage(cls, env, default=True):

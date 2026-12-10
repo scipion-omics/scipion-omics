@@ -13,7 +13,7 @@ Current protocols
 - **Alignment**: RNA-seq alignment (STAR / HISAT2) and Picard processing.
 - **Expression**: Cufflinks transcript assembly and quantification.
 - **Variants**: GATK HaplotypeCaller and Mutect2, bcftools isec, Ensembl VEP annotation and
-  translation of variants to amino-acid changes, Arriba gene fusions and pVACseq neoantigens.
+  translation of variants to amino-acid changes and pVACseq neoantigens.
 - **Antimicrobial targets**: download of NCBI proteomes and of the DEG essential gene
   database; plasmid, membrane topology (TMbed or DeepTMHMM), host non-homology and
   essentiality (BLASTP) and conservation (CD-HIT) filters; eggNOG-mapper functional
@@ -40,7 +40,6 @@ The plugin installs these conda environments:
 - ``rnaseq-1.0``: FastQC, fastp, STAR, HISAT2, samtools, Picard, GATK4, bcftools,
   Ensembl VEP, IGV and NCBI datasets.
 - ``cufflinks-2.2.1``: Cufflinks.
-- ``arriba-2.5.1``: Arriba, kept apart because it cannot be solved with the RNA-seq tools.
 - ``pvactools-7.1.7``: pVACtools (about 9 GB, it brings TensorFlow and MHCflurry).
 - ``tmbed-1.0.2``: TMbed and its ProtT5 encoder (2.25 GB), the default membrane topology
   predictor. It needs no licence.

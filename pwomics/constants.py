@@ -65,7 +65,7 @@ EGGNOG_DATA_DIR = 'EGGNOG_DATA_DIR'
 # eggNOG-mapper 2.1.15 reads the 5.0.2 database. Its own download_eggnog_data.py points at
 # servers that are often down, so the files are fetched from the mirror the original used.
 EGGNOG_DB_VERSION = '5.0.2'
-EGGNOG_DB_URL = 'http://eggnog6.embl.de/download/emapperdb-{}'.format(EGGNOG_DB_VERSION)
+EGGNOG_DB_URL = 'https://eggnog6.embl.de/download/emapperdb-{}'.format(EGGNOG_DB_VERSION)
 # Downloaded name -> files it unpacks to.
 EGGNOG_DB_FILES = {
     'eggnog.db.gz': ('eggnog.db',),

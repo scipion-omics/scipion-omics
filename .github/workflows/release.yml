@@ -17,7 +17,7 @@ jobs:
     
     - name: Install dependencies
       run: |
-        pip install setuptools wheel twine build
+        pip install --only-binary :all: setuptools==84.2.1 wheel==0.48.0 twine==7.0.0 build==1.6.1
     
     - name: Get tag name
       id: variables
@@ -32,19 +32,20 @@ jobs:
       env:
         TWINE_USERNAME: __token__
         TWINE_PASSWORD: ${{ secrets.PYPI_TOKEN }}
+        PYPI_COMMENT: ${{ secrets.PYPI_COMMENT }}
       run: |
         python -m build --no-isolation
-        twine upload dist/* -c "${{ secrets.PYPI_COMMENT }}"
+        twine upload dist/* -c "$PYPI_COMMENT"
     
     - name: Generate tag
       id: tag_version
-      uses: mathieudutour/github-tag-action@v6.2
+      uses: mathieudutour/github-tag-action@a22cf08638b34d5badda920f9daf6e72c477b07b # v6.2
       with:
         github_token: ${{ secrets.GITHUB_TOKEN }}
         custom_tag: ${{ steps.variables.outputs.TAG_NAME }}
     
     - name: Create a GitHub release
-      uses: ncipollo/release-action@v1
+      uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
       with:
         tag: ${{ steps.tag_version.outputs.new_tag }}
         name: ${{ steps.variables.outputs.RELEASE_NAME }}

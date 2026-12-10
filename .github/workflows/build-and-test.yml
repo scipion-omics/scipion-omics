@@ -19,7 +19,7 @@ jobs:
           repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
 
       - name: Setup enviroment
-        uses: scipion-chem/.github/.github/composites/install-scipion@main
+        uses: scipion-chem/.github/.github/composites/install-scipion@03a4e0cc2d6bb2e45e00ff8d267c40fc74d9bfbe # main, 2026-12-10
 
       - name: Install plugin from pull request
         working-directory: ${{ github.workspace }}
@@ -28,5 +28,5 @@ jobs:
       - name: Run tests
         working-directory: ${{ github.workspace }}/${{ vars.FOLDER_WITH_VERSION || 'pwomics' }}
         run: |
-          pip install --user scipion-testrunner
+          pip install --user --only-binary :all: scipion-testrunner==1.0.1
           scipion_testrunner ${{ github.workspace }}/../scipion/scipion3 ${{ vars.FOLDER_WITH_VERSION || 'pwomics' }} --noGpu --testData=testData.json

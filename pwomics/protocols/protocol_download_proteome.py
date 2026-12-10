@@ -132,8 +132,30 @@ class ProtDownloadProteome(GenomicResourceMixin, EMProtocol):
                 os.remove(temporary)
 
     def _readManifest(self):
+        """Load the manifest, rejecting entries this protocol could not have written.
+
+        Accessions must look like NCBI assembly accessions, because they end up
+        in a command line, and files must lie inside this protocol's extra folder.
+        Paths are kept as written (relative), so the project can still be moved.
+        """
         with open(self._manifestPath(), encoding='utf-8') as handle:
-            return json.load(handle)
+            entries = json.load(handle)
+        for entry in entries:
+            accession = entry.get('accession')
+            if accession is not None and not self.ACCESSION_RE.fullmatch(str(accession)):
+                raise RuntimeError('Invalid assembly accession in {}: {!r}'.format(
+                    self._manifestPath(), accession))
+            for key in ('proteinFile', 'gffFile'):
+                if entry.get(key) is not None:
+                    self._checkInsideExtra(entry[key])
+        return entries
+
+    def _checkInsideExtra(self, path):
+        """Raise unless ``path`` points inside this protocol's extra folder."""
+        extra = os.path.abspath(self._getExtraPath())
+        if os.path.commonpath([extra, os.path.abspath(path)]) != extra:
+            raise RuntimeError('File outside the protocol folder in {}: {}'.format(
+                self._manifestPath(), path))
 
     def _datasets(self, arguments):
         Plugin.runCondaCommand(self, arguments, RNASEQ_DIC, 'datasets')

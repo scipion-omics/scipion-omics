@@ -158,6 +158,21 @@ class TestDownloadProteome(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'Unsupported ZIP member type'):
             self.protocol._extractZip(archive, destination)
 
+    def testManifestRejectsForeignAccessionsAndPaths(self):
+        inside = self.protocol._getExtraPath('ncbi_GCF_000001405.40', 'protein.faa')
+        good = dict(scientificName='Homo sapiens', accession='GCF_000001405.40',
+                    proteinFile=inside, gffFile=None, error=None)
+        failed = dict(good, accession=None, proteinFile=None, error='Not found')
+        self.protocol._writeManifest([good, failed])
+        self.assertEqual(self.protocol._readManifest(), [good, failed])
+        self.protocol._writeManifest([dict(good, accession='--help')])
+        with self.assertRaisesRegex(RuntimeError, 'Invalid assembly accession'):
+            self.protocol._readManifest()
+        for path in ('/etc/passwd', self.protocol._getExtraPath('..', 'logs', 'run.log')):
+            self.protocol._writeManifest([dict(good, gffFile=path)])
+            with self.assertRaisesRegex(RuntimeError, 'outside the protocol folder'):
+                self.protocol._readManifest()
+
     def testWorkflowPartialFailureCacheAndOverwrite(self):
         self.protocol.customSpecies.set('Homo sapiens;Unknown species')
         report = dict(accession='GCF_000001405.40', assemblyInfo=dict(assemblyName='GRCh38'))

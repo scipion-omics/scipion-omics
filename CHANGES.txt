@@ -1,10 +1,8 @@
 0.1.0:
-  - Initial version. Genomics / RNA-seq protocols, objects, viewers, wizards and tests
-    moved from scipion-chem (branch lpl_mutations, commit 34cdbff): import FASTQ, fastp,
-    RNA-seq alignment, download/import genomes, Picard, Cufflinks, GATK, GATK Mutect2,
-    bcftools isec, VEP, VEP to amino acids, download/import VCF, Arriba and pVACseq.
-  - Antimicrobial target workflow moved from scipion-chem (branch lpl_tfgnoelia,
-    commit 38128a3): download proteome and DEG, plasmid, membrane topology (TMbed /
-    DeepTMHMM), BLASTP and CD-HIT conservation filters, eggNOG-mapper annotation and
-    target prioritisation, with the Proteome and SetOfProteomes objects.
-  - No dependency on scipion-chem.
+  - Initial version. Genomics / RNA-seq protocols, objects, viewers, wizards and tests:
+    import FASTQ, fastp, RNA-seq alignment, download/import genomes, Picard, Cufflinks,
+    GATK, GATK Mutect2, bcftools isec, VEP, VEP to amino acids, download/import VCF,
+    Arriba and pVACseq.
+  - Antimicrobial target workflow: download proteome and DEG, plasmid, membrane topology
+    (TMbed / DeepTMHMM), BLASTP and CD-HIT conservation filters, eggNOG-mapper annotation
+    and target prioritisation, with the Proteome and SetOfProteomes objects.

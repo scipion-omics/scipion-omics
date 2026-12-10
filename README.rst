@@ -19,10 +19,6 @@ Current protocols
   essentiality (BLASTP) and conservation (CD-HIT) filters; eggNOG-mapper functional
   annotation and prioritisation of the candidate targets.
 
-These protocols were originally developed in
-`scipion-chem <https://github.com/scipion-chem/scipion-chem>`_ and moved here so that
-omics workflows can grow in their own plugin. scipion-omics does not depend on scipion-chem.
-
 Installation
 ============
 

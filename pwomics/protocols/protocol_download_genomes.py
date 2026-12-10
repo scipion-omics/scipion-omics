@@ -519,7 +519,7 @@ class ProtDownloadGenomes(GenomicResourceMixin, EMProtocol):
     - NCBI Datasets CLI (``datasets``).
 
     Required command-line programs must be available through the RNA-seq
-    environment configured by the Scipion-Chem plugin.
+    environment configured by the Scipion-Omics plugin.
 
 
     ---------------------------------------------------------------------
@@ -971,7 +971,7 @@ class ProtDownloadGenomes(GenomicResourceMixin, EMProtocol):
         errors = []
 
         for division, url in locations:
-            request = urllib.request.Request(url, headers={'User-Agent': 'Scipion-Chem'})
+            request = urllib.request.Request(url, headers={'User-Agent': 'Scipion-Omics'})
 
             try:
                 with urllib.request.urlopen(request, timeout=120) as response:
@@ -1574,7 +1574,7 @@ class ProtDownloadGenomes(GenomicResourceMixin, EMProtocol):
             return
 
         partialFile = outputFile + PARTIAL_FILE_SUFFIX
-        request = urllib.request.Request(url, headers={'User-Agent': 'Scipion-Chem'})
+        request = urllib.request.Request(url, headers={'User-Agent': 'Scipion-Omics'})
         try:
             with urllib.request.urlopen(request, timeout=120) as response, open(compressedFile, 'wb') as output:
                 shutil.copyfileobj(response, output)
@@ -1603,7 +1603,7 @@ class ProtDownloadGenomes(GenomicResourceMixin, EMProtocol):
             url,
             headers={
                 'Accept': 'application/json',
-                'User-Agent': 'Scipion-Chem'
+                'User-Agent': 'Scipion-Omics'
             }
         )
 

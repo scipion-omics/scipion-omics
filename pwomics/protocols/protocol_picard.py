@@ -220,7 +220,7 @@ class ProtPicard(GATKPreparationMixin, EMProtocol):
     ---------------------------------------------------------------------
 
     The following programs must be available through the RNA-seq
-    environment configured by the Scipion-Chem plugin:
+    environment configured by the Scipion-Omics plugin:
 
     - Picard
     - samtools

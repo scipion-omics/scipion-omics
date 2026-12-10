@@ -1454,12 +1454,12 @@ class ProtDownloadVCF(GenomicResourceMixin, EMProtocol):
     HTTP_RETRY_WAIT = 10
 
     HTTP_HEADERS = {
-        'User-Agent': 'Scipion-Chem'
+        'User-Agent': 'Scipion-Omics'
     }
 
     JSON_HEADERS = {
         'Accept': 'application/json',
-        'User-Agent': 'Scipion-Chem'
+        'User-Agent': 'Scipion-Omics'
     }
 
     @classmethod

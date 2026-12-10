@@ -255,8 +255,8 @@ class TestDownloadVCF(BaseTest):
             vcf
         )
 
-    @unittest.skipUnless(os.environ.get('PWCHEM_LARGE_TESTS'),
-                         'Human dbSNP is ~28 GB; set PWCHEM_LARGE_TESTS=1 to run it.')
+    @unittest.skipUnless(os.environ.get('PWOMICS_LARGE_TESTS'),
+                         'Human dbSNP is ~28 GB; set PWOMICS_LARGE_TESTS=1 to run it.')
     def testNcbiHumanVCF(self):
         """Download the human dbSNP VCF from NCBI (the only species served by dbSNP)."""
         print("\nKnown variants VCF: NCBI dbSNP")

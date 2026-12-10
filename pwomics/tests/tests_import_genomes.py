@@ -32,7 +32,7 @@ from unittest.mock import patch
 from pyworkflow.tests import BaseTest, DataSet, setupTestProject
 
 from pwomics.protocols import ProtImportGenomes
-from pwchem.utils import assertHandle
+from pwomics.utils import assertHandle
 from pwomics.utils.utilsRNA import assertOutputExists, assertGenomeFiles
 
 

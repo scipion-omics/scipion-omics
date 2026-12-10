@@ -34,7 +34,7 @@ from Bio import bgzf
 from pyworkflow.tests import BaseTest, setupTestProject
 
 from pwomics.protocols import ProtDownloadVCF
-from pwchem.utils import assertHandle
+from pwomics.utils import assertHandle
 from pwomics.utils.utilsRNA import assertOutputExists
 
 

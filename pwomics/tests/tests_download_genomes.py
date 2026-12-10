@@ -29,7 +29,7 @@ from unittest.mock import patch
 from pyworkflow.tests import BaseTest, setupTestProject
 
 from pwomics.protocols import ProtDownloadGenomes, ProtDownloadVCF
-from pwchem.utils import assertHandle
+from pwomics.utils import assertHandle
 from pwomics.utils.utilsRNA import assertOutputExists, assertGenomeFiles
 from pwomics.utils.utilsSpecies import GenomicResourceMixin
 

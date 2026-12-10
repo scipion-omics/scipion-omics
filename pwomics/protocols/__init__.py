@@ -8,7 +8,9 @@ from .protocol_download_vcf import ProtDownloadVCF
 from .protocol_import_genomes import ProtImportGenomes
 from .protocol_import_vcf import ProtImportVCF
 from .protocol_gatk_mutect2 import ProtGATKMutect2
+from .protocol_arriba import ProtArriba
 from .protocol_cufflinks import ProtCufflinks
 from .protocol_bcftools_isec import ProtBCFToolsIsec
 from .protocol_vep import ProtVEP
 from .protocol_vep_to_aminoacids import ProtVEPToAminoacids
+from .protocol_pvacseq import ProtPVACSeq

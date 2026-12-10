@@ -24,7 +24,7 @@
 # *
 # **************************************************************************
 
-# Moved from scipion-chem (pwchem/constants.py) at scipion-chem lpl_mutations@8835acb
+# Moved from scipion-chem (pwchem/constants.py) at scipion-chem lpl_mutations@34cdbff
 RNASEQ_DIC = {'name': 'rnaseq', 'version': '1.0', 'home': 'RNASEQ_HOME'}
 FASTQC_DIC = {'name': 'fastqc','version': '0.12.1'}
 FASTP_DIC = {'name': 'fastp','version': '0.24.0'}
@@ -39,3 +39,5 @@ PICARD_DIC = {'name': 'picard', 'version': '3.4.0'}
 GATK_DIC = {'name': 'gatk4', 'version': '4.6.2.0'}
 CUFFLINKS_DIC = {'name': 'cufflinks','version': '2.2.1','home': 'CUFFLINKS_HOME'}
 VEP_DIC = {'name': 'ensembl-vep', 'version': '116.3'}
+ARRIBA_DIC = {'name': 'arriba', 'version': '2.5.1', 'home': 'ARRIBA_HOME'}
+PVACTOOLS_DIC = {'name': 'pvactools', 'version': '7.1.7', 'home': 'PVACTOOLS_HOME'}

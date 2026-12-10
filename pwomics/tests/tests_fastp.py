@@ -28,7 +28,7 @@ from itertools import islice
 from pyworkflow.tests import BaseTest, DataSet, setupTestProject
 
 from pwomics.protocols import ProtImportFastq, ProtFastpFilter
-from pwchem.utils import assertHandle
+from pwomics.utils import assertHandle
 from pwomics.utils.utilsRNA import openFastq
 
 

@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "scipion-omics"
+dynamic = ["version", "dependencies"]
+
+authors = [
+    {name = "Laura Perez Liens"},
+]
+
+description = "Base Scipion plugin defining objects and protocols for genomics, transcriptomics and proteomics."
+readme = "README.rst"
+requires-python = ">=3.8"
+keywords = ["scipion", "scipion-3", "bioinformatics", "genomics", "transcriptomics", "rna-seq", "proteomics"]
+license = {text = "GNU General Public License v3 (GPLv3)"}
+
+[project.urls]
+Homepage = "https://github.com/scipion-omics/scipion-omics"
+Issues = "https://github.com/scipion-omics/scipion-omics/issues"
+
+[tool.setuptools.dynamic]
+version = {attr = "pwomics.version.__version__"}
+dependencies = {file = ["requirements.txt"]}
+
+[tool.setuptools.packages.find]
+include = ["pwomics*"]
+
+[project.entry-points."pyworkflow.plugin"]
+pwomics = "pwomics"
+
+[tool.setuptools.package-data]
+pwomics = ["protocols.conf", "testData.json"]

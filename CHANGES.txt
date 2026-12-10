@@ -1,0 +1,5 @@
+0.1.0:
+  - Initial version. Genomics / RNA-seq protocols, objects, viewers, wizards and tests
+    moved from scipion-chem (branch lpl_mutations, commit 8835acb): import FASTQ, fastp,
+    RNA-seq alignment, download/import genomes, Picard, Cufflinks, GATK, GATK Mutect2,
+    bcftools isec, VEP, VEP to amino acids, download/import VCF.

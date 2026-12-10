@@ -4,6 +4,11 @@ on:
   workflow_dispatch:
   pull_request:
 
+# A new push to the same pull request cancels the run still in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest

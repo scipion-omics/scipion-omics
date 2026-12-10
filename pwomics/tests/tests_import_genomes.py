@@ -31,6 +31,8 @@ from unittest.mock import patch
 
 from pyworkflow.tests import BaseTest, DataSet, setupTestProject
 
+from pwomics import Plugin
+from pwomics.constants import RNASEQ_DIC
 from pwomics.protocols import ProtImportGenomes
 from pwomics.utils import assertHandle
 from pwomics.utils.utilsRNA import assertOutputExists, assertGenomeFiles
@@ -300,7 +302,7 @@ class TestImportGenomeIntegrity(unittest.TestCase):
             os.makedirs(protocol._getExtraPath(), exist_ok=True)
             entry = protocol._normalizeGenomeEntry({'fastaFile': fasta, 'gtfFile': gtf}, 1)
             def index(path):
-                subprocess.run(['/home/nap/miniconda3/envs/rnaseq-1.0/bin/samtools', 'faidx', path], check=True)
+                subprocess.run([Plugin.getEnvPath(RNASEQ_DIC, os.path.join('bin', 'samtools')), 'faidx', path], check=True)
             with patch.object(protocol, '_createFastaIndex', side_effect=index):
                 genome = protocol._createGenome(entry, 'test')
             self.assertEqual(genome.getSequenceCount(), 1)

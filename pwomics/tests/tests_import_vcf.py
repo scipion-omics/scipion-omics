@@ -32,6 +32,8 @@ import unittest
 
 from pyworkflow.tests import BaseTest, DataSet, setupTestProject
 
+from pwomics import Plugin
+from pwomics.constants import RNASEQ_DIC
 from pwomics.protocols import ProtImportVCF
 
 
@@ -154,15 +156,15 @@ class TestImportVCF(BaseTest):
             'Imported'
         )
 
-        self.assertEqual(
-            vcf.getDatabase(),
-            'Local'
-        )
+        # Database and variant type are left empty when the user does not give them.
+        self.assertIsNone(vcf.getDatabase())
 
         self.assertEqual(
-            vcf.getVariantType(),
-            'known'
+            vcf.getResourceType(),
+            'Unspecified'
         )
+
+        self.assertIsNone(vcf.getVariantType())
 
         self.assertTrue(
             vcf.getFileName().endswith('.vcf.gz')
@@ -178,7 +180,7 @@ class TestImportVCFMetadata(unittest.TestCase):
                 handle.write('##fileformat=VCFv4.2\n##contig=<ID=1,length=100>\n'
                              '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n'
                              '1\t1\t.\tA\tC,G\t.\t.\t.\n')
-            binary = '/home/nap/miniconda3/envs/rnaseq-1.0/bin/bcftools'
+            binary = Plugin.getEnvPath(RNASEQ_DIC, os.path.join('bin', 'bcftools'))
             subprocess.run([binary, 'view', '-Oz', '-o', compressed, plain], check=True)
             subprocess.run([binary, 'index', '-t', compressed], check=True)
             protocol = ProtImportVCF(workingDir=work)

@@ -218,13 +218,16 @@ class TestDownloadVCF(BaseTest):
         """Download a known-variant VCF from Ensembl."""
         print("\nKnown variants VCF: Ensembl")
 
+        # Release 115 is the last one with a yeast VCF (1.8 MB): Ensembl 116 dropped
+        # Saccharomyces cerevisiae from variation/vcf. Pinning it keeps the test
+        # small and independent of future releases. A pinned release needs its assembly.
         prot = self.newProtocol(
             ProtDownloadVCF,
             source=ProtDownloadVCF.SOURCE_ENSEMBL,
             speciesSelection=ProtDownloadVCF.SPECIES_CUSTOM,
             customSpecies='Saccharomyces cerevisiae',
-            assemblies='Latest',
-            releases='Latest'
+            assemblies='R64-1-1',
+            releases='115'
         )
 
         self.launchProtocol(prot)

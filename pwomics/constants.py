@@ -24,7 +24,6 @@
 # *
 # **************************************************************************
 
-# Moved from scipion-chem (pwchem/constants.py) at scipion-chem lpl_mutations@34cdbff
 RNASEQ_DIC = {'name': 'rnaseq', 'version': '1.0', 'home': 'RNASEQ_HOME'}
 FASTQC_DIC = {'name': 'fastqc','version': '0.12.1'}
 FASTP_DIC = {'name': 'fastp','version': '0.24.0'}

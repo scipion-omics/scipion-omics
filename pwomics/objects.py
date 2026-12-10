@@ -25,7 +25,6 @@
 # **************************************************************************
 """
 Objects for genomics, transcriptomics and NGS data.
-Moved from scipion-chem (pwchem/objects/base.py) at scipion-chem lpl_mutations@34cdbff.
 """
 
 import os

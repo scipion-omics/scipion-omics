@@ -1,6 +1,5 @@
 # **************************************************************************
-# * Moved from scipion-chem (pwchem/utils/utils.py) so that scipion-omics
-# * does not depend on scipion-chem.
+# * Generic helpers shared by the pwomics protocols.
 # **************************************************************************
 
 import os

@@ -14,3 +14,11 @@ from .protocol_bcftools_isec import ProtBCFToolsIsec
 from .protocol_vep import ProtVEP
 from .protocol_vep_to_aminoacids import ProtVEPToAminoacids
 from .protocol_pvacseq import ProtPVACSeq
+from .protocol_download_proteome import ProtDownloadProteome
+from .protocol_filter_plasmid_proteins import ProtFilterPlasmidProteins
+from .protocol_topology_filter import ProtTopologyFilter
+from .protocol_download_deg import ProtDownloadDEG
+from .protocol_blastp_filter import ProtBlastpFilter
+from .protocol_cluster_proteomes import ProtClusterProteomes
+from .protocol_eggnog_mapper import ProtEggNOGMapper
+from .protocol_prioritize_targets import ProtPrioritizeTargets

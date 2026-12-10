@@ -3,3 +3,4 @@ include *.rst
 include LICENSE
 include pwomics/protocols.conf
 include pwomics/testData.json
+include pwomics/envs/*.txt

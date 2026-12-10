@@ -29,6 +29,7 @@ Moved from scipion-chem (pwchem/objects/base.py) at scipion-chem lpl_mutations@3
 """
 
 import os
+import re
 
 import pyworkflow.object as pwobj
 import pwem.objects.data as data
@@ -1312,6 +1313,214 @@ class SetOfVCFFiles(data.EMSet):
         )
 
       return labels
+
+
+class Proteome(data.EMObject):
+  """Object representing the annotated proteome of a single organism.
+
+  A proteome keeps the protein FASTA of one assembly together with its
+  taxonomic and assembly metadata, so that per-organism information is
+  preserved along a multi-step workflow. Protocols that filter proteins
+  (plasmid removal, topology filtering, homology filtering...) create a
+  new ``Proteome`` pointing at the filtered FASTA while keeping the
+  identity of the organism it came from.
+  """
+
+  def __init__(self, **kwargs):
+    super().__init__(**kwargs)
+
+    self._scientificName = pwobj.String(kwargs.get('scientificName', None))
+    self._accession = pwobj.String(kwargs.get('accession', None))
+    self._assembly = pwobj.String(kwargs.get('assembly', None))
+    self._source = pwobj.String(kwargs.get('source', None))
+
+    self._proteinFile = pwobj.String(kwargs.get('proteinFile', None))
+    self._gffFile = pwobj.String(kwargs.get('gffFile', None))
+
+    self._proteinCount = pwobj.Integer(kwargs.get('proteinCount', None))
+    self._filterStep = pwobj.String(kwargs.get('filterStep', None))
+
+  # -------------------------------------------------------
+  # Organism and assembly information
+  # -------------------------------------------------------
+
+  def getScientificName(self):
+    return self._scientificName.get()
+
+  def setScientificName(self, value):
+    self._scientificName.set(value)
+
+  def hasScientificName(self):
+    return bool(self.getScientificName())
+
+  def getAccession(self):
+    return self._accession.get()
+
+  def setAccession(self, value):
+    self._accession.set(value)
+
+  def hasAccession(self):
+    return bool(self.getAccession())
+
+  def getAssembly(self):
+    return self._assembly.get()
+
+  def setAssembly(self, value):
+    self._assembly.set(value)
+
+  def hasAssembly(self):
+    return bool(self.getAssembly())
+
+  def getSource(self):
+    return self._source.get()
+
+  def setSource(self, value):
+    self._source.set(value)
+
+  def hasSource(self):
+    return bool(self.getSource())
+
+  # -------------------------------------------------------
+  # Proteome files
+  # -------------------------------------------------------
+
+  def getProteinFile(self):
+    return self._proteinFile.get()
+
+  def setProteinFile(self, value):
+    self._proteinFile.set(value)
+
+  def hasProteinFile(self):
+    return bool(self.getProteinFile())
+
+  def getProteinName(self):
+    if self.hasProteinFile():
+      return os.path.basename(self.getProteinFile())
+    return None
+
+  def getGffFile(self):
+    return self._gffFile.get()
+
+  def setGffFile(self, value):
+    self._gffFile.set(value)
+
+  def hasGffFile(self):
+    return bool(self.getGffFile())
+
+  def getGffName(self):
+    if self.hasGffFile():
+      return os.path.basename(self.getGffFile())
+    return None
+
+  # -------------------------------------------------------
+  # Workflow bookkeeping
+  # -------------------------------------------------------
+
+  def getProteinCount(self):
+    return self._proteinCount.get()
+
+  def setProteinCount(self, value):
+    self._proteinCount.set(value)
+
+  def hasProteinCount(self):
+    return self.getProteinCount() is not None
+
+  def getFilterStep(self):
+    """Return the name of the last filtering step applied, if any."""
+    return self._filterStep.get()
+
+  def setFilterStep(self, value):
+    self._filterStep.set(value)
+
+  def hasFilterStep(self):
+    return bool(self.getFilterStep())
+
+  def getBaseName(self):
+    """Return a stable, file-system safe name for this proteome."""
+    for value in (self.getAccession(), self.getScientificName()):
+      if value:
+        return re.sub('[^A-Za-z0-9_.-]+', '_', str(value))
+    return None
+
+  def getFiles(self):
+    """Return the files associated with this proteome."""
+    return list(dict.fromkeys(
+      path for path in (self.getProteinFile(), self.getGffFile()) if path
+    ))
+
+  # -------------------------------------------------------
+  # Representation
+  # -------------------------------------------------------
+
+  def __str__(self):
+    return "{} ({}, {} proteins)".format(
+      self.getScientificName() or "Unknown",
+      self.getAccession() or self.getAssembly() or "Unknown",
+      self.getProteinCount() if self.hasProteinCount() else "?"
+    )
+
+  def getObjLabel(self):
+    label = self.getScientificName() or "Proteome"
+
+    if self.hasAccession():
+      label += " ({})".format(self.getAccession())
+
+    return label
+
+
+class SetOfProteomes(data.EMSet):
+  """Set of annotated proteomes, one item per organism."""
+
+  ITEM_TYPE = Proteome
+  FILE_TEMPLATE_NAME = "setOfProteomes%s.sqlite"
+
+  def iterProteomes(self):
+    """Return independent Proteome copies, safe to keep and to nest.
+
+    Plain iteration over a flat set recycles a single item instance, so
+    every reference kept from it ends up pointing at the last row read.
+    This returns cloned items instead.
+    """
+    return self.iterItems(iterate=False)
+
+  def getProteomeById(self, proteomeId):
+    """Return the proteome stored at the given position (1-based)."""
+    for i, proteome in enumerate(self.iterProteomes(), start=1):
+      if i == proteomeId:
+        return proteome
+    return None
+
+  def getProteomeByAccession(self, accession):
+    """Return the proteome of the given assembly accession, if present."""
+    for proteome in self.iterProteomes():
+      if (proteome.getAccession() or '').upper() == str(accession).upper():
+        return proteome
+    return None
+
+  def getProteomeLabels(self):
+    """Return one label per proteome."""
+    labels = []
+
+    for i, proteome in enumerate(self.iterProteomes(), start=1):
+      labels.append(
+        "{} - {} ({})".format(
+          i,
+          proteome.getScientificName() or "Unknown",
+          proteome.getAccession() or "Unknown"
+        )
+      )
+
+    return labels
+
+  def getTotalProteins(self):
+    """Return the number of proteins across every proteome in the set."""
+    return sum(proteome.getProteinCount() or 0 for proteome in self.iterProteomes())
+
+  def getFiles(self):
+    files = []
+    for proteome in self.iterProteomes():
+      files.extend(proteome.getFiles())
+    return list(dict.fromkeys(files))
 
 ############################################################
 ##############  POSSIBLE OUTPUTS OBJECTS ###################

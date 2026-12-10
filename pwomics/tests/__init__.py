@@ -37,6 +37,16 @@ from .tests_bcftools_isec import *
 from .tests_vep import *
 from .tests_vep_to_aminoacids import *
 from .tests_cufflinks import *
+from .tests_download_proteome import *
+from .tests_download_deg import *
+from .tests_filter_plasmid_proteins import *
+from .tests_topology_filter import *
+from .tests_blastp_filter import *
+from .tests_cluster_proteomes import *
+from .tests_eggnog_mapper import *
+from .tests_prioritize_targets import *
+from .tests_proteome_inputs import *
+from .tests_viewer_proteomes import *
 
 from enum import Enum
 from pyworkflow.tests import DataSet

@@ -31,4 +31,4 @@ include = ["pwomics*"]
 pwomics = "pwomics"
 
 [tool.setuptools.package-data]
-pwomics = ["protocols.conf", "testData.json"]
+pwomics = ["protocols.conf", "testData.json", "envs/*.txt"]

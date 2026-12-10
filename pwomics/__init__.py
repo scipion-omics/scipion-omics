@@ -49,6 +49,18 @@ class Plugin(pwem.Plugin):
         cls._defineEmVar(CUFFLINKS_DIC['home'], cls.getEnvName(CUFFLINKS_DIC))
         cls._defineEmVar(ARRIBA_DIC['home'], cls.getEnvName(ARRIBA_DIC))
         cls._defineEmVar(PVACTOOLS_DIC['home'], cls.getEnvName(PVACTOOLS_DIC))
+        cls._defineEmVar(TMBED_DIC['home'], cls.getEnvName(TMBED_DIC))
+        cls._defineEmVar(AMRTARGETS_DIC['home'], cls.getEnvName(AMRTARGETS_DIC))
+        cls._defineEmVar(DEEPTMHMM_DIC['home'], cls.getEnvName(DEEPTMHMM_DIC))
+        cls._defineVar(DEEPTMHMM_PREDICTOR, '',
+                       description='Folder of the academic DeepTMHMM package, holding predict.py. '
+                                   'It is licensed by DTU Health Tech and must be downloaded by the '
+                                   'user. Only needed to run DeepTMHMM locally: TMbed needs no licence.')
+        cls._defineVar(EGGNOG_DATA_DIR,
+                       os.path.join(pwem.Config.EM_ROOT, 'eggnog-data-{}'.format(EGGNOG_DB_VERSION)),
+                       description='Folder holding the eggNOG database (eggnog.db, '
+                                   'eggnog_proteins.dmnd, eggnog.taxa.db). About 50 GB, so it is '
+                                   'downloaded on demand by the eggNOG annotation protocol.')
 
     @classmethod
     def defineBinaries(cls, env):
@@ -56,6 +68,9 @@ class Plugin(pwem.Plugin):
         cls.addCufflinksPackage(env)
         cls.addArribaPackage(env)
         cls.addPVACtoolsPackage(env)
+        cls.addTMbedPackage(env)
+        cls.addAMRTargetsPackage(env)
+        cls.addDeepTMHMMPackage(env, default=False)
 
     ##################### ENVIRONMENT HELPERS ######################
     @classmethod
@@ -143,6 +158,94 @@ class Plugin(pwem.Plugin):
             dependencies=['conda'],
             default=default
         )
+
+    @classmethod
+    def addTMbedPackage(cls, env, default=True):
+        """TMbed: membrane topology prediction from protein language model embeddings.
+
+        Apache-2.0 and run locally, so the antimicrobial target workflow needs no
+        licensed predictor. The ProtT5-XL-U50 encoder (2.25 GB) is downloaded at
+        install time, which keeps later predictions offline. pybiolib goes in the
+        same environment, to run DeepTMHMM through BioLib as an alternative.
+        """
+        installer = InstallHelper(TMBED_DIC['name'], packageHome=cls.getVar(TMBED_DIC['home']),
+                                  packageVersion=TMBED_DIC['version'])
+        envName = cls.getEnvName(TMBED_DIC)
+
+        installer.addCommand(f'conda create -y -n {envName} -c conda-forge '
+                             f'python=3.10 pip', 'TMBED_ENV_CREATED')\
+            .addCommand(f'{cls.getEnvActivationCommand(TMBED_DIC)} && '
+                        f'pip install torch --index-url https://download.pytorch.org/whl/cpu && '
+                        # transformers 4.39+ reads the ProtT5 sentencepiece tokenizer as a
+                        # tiktoken one and refuses to load it, so it is pinned below that.
+                        f'pip install pybiolib "transformers==4.38.2" "numpy<2" '
+                        f'git+https://github.com/BernhoferM/TMbed.git@v{TMBED_DIC["version"]}',
+                        'TMBED_INSTALLED')\
+            .addCommand(f'{cls.getEnvActivationCommand(TMBED_DIC)} && '
+                        f'tmbed download --model-dir {cls.getTMbedModelDir()}',
+                        'TMBED_T5_MODEL_DOWNLOADED')\
+            .addPackage(env, dependencies=['conda'], default=default)
+
+    @classmethod
+    def getTMbedModelDir(cls):
+        """Folder holding the ProtT5 encoder TMbed embeds sequences with."""
+        return os.path.join(cls.getVar(TMBED_DIC['home']), 'models', 't5')
+
+    @classmethod
+    def addAMRTargetsPackage(cls, env, default=True):
+        """Homology search, clustering and functional annotation of candidate targets.
+
+        One environment for the whole second half of the antimicrobial target
+        workflow: BLAST+ (human non-homology and essentiality), CD-HIT
+        (conservation clustering), DIAMOND and eggNOG-mapper (functional
+        annotation). The eggNOG database itself is not installed here: it is
+        about 50 GB and is fetched on demand.
+        """
+        installer = InstallHelper(AMRTARGETS_DIC['name'], packageHome=cls.getVar(AMRTARGETS_DIC['home']),
+                                  packageVersion=AMRTARGETS_DIC['version'])
+
+        installer.addCommand(
+            f'conda create -y -n {cls.getEnvName(AMRTARGETS_DIC)} '
+            f'-c conda-forge -c bioconda '
+            f'{BLAST_DIC["name"]}={BLAST_DIC["version"]} '
+            f'{CDHIT_DIC["name"]}={CDHIT_DIC["version"]} '
+            f'{DIAMOND_DIC["name"]}={DIAMOND_DIC["version"]} '
+            f'{EGGNOG_DIC["name"]}={EGGNOG_DIC["version"]}',
+            'AMRTARGETS_ENV_CREATED'
+        ).addCommand(
+            # eggNOG-mapper looks for its search programs inside its own package folder,
+            # not on the PATH, so the ones conda installed are linked into it.
+            f'{cls.getEnvActivationCommand(AMRTARGETS_DIC)} && '
+            f'EGGNOG_BIN=$(python -c "import eggnogmapper, os; '
+            f'print(os.path.join(os.path.dirname(eggnogmapper.__file__), \'bin\'))") && '
+            f'mkdir -p $EGGNOG_BIN && '
+            f'ln -sf $CONDA_PREFIX/bin/diamond $EGGNOG_BIN/diamond && '
+            f'ln -sf $CONDA_PREFIX/bin/mmseqs $EGGNOG_BIN/mmseqs',
+            'AMRTARGETS_EGGNOG_PROGRAMS_LINKED'
+        ).addPackage(env, dependencies=['conda'], default=default)
+
+    @classmethod
+    def addDeepTMHMMPackage(cls, env, default=False):
+        """Python environment for DeepTMHMM topology prediction.
+
+        DeepTMHMM itself is licensed and is not installed here: download it from
+        DTU Health Tech and point DEEPTMHMM_PREDICTOR at its folder. The
+        environment also carries pybiolib, to run DeepTMHMM on BioLib instead.
+        """
+        installer = InstallHelper(DEEPTMHMM_DIC['name'], packageHome=cls.getVar(DEEPTMHMM_DIC['home']),
+                                  packageVersion=DEEPTMHMM_DIC['version'])
+        installer.addCommand(f'conda create -y -n {cls.getEnvName(DEEPTMHMM_DIC)} python=3.10',
+                             'DEEPTMHMM_ENV_CREATED')\
+            .addCommand(f'{cls.getEnvActivationCommand(DEEPTMHMM_DIC)} && '
+                        f'pip install -r {cls.getEnvSpecsPath("deeptmhmm")}',
+                        'DEEPTMHMM_REQUIREMENTS_INSTALLED')\
+            .addPackage(env, dependencies=['conda'], default=default)
+
+    @classmethod
+    def getEnvSpecsPath(cls, env):
+        """ Path of the pip requirements file of an environment, inside pwomics/envs. """
+        envsDir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'envs')
+        return os.path.join(envsDir, '{}_env_spec.txt'.format(env)) if env else envsDir
 
     ##################### RUN CALLS ######################
     @classmethod

@@ -6,3 +6,7 @@ from .viewer_download_vcf import DownloadVCFViewer
 from .viewer_gatk import GATKViewer
 from .viewer_genomes import GenomesViewer
 from .viewer_variants import Mutect2Viewer, BCFToolsIsecViewer, VEPViewer, VEPToAminoacidsViewer, ArribaViewer, PVACSeqViewer
+from .viewer_proteome_filters import ProteomeFilterViewer
+from .viewer_eggnog import EggNOGViewer
+from .viewer_targets import TargetPrioritizationViewer
+from .viewer_proteomes import SetOfProteomesViewer

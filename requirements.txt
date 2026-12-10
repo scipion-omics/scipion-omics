@@ -1,4 +1,3 @@
 scipion-app
 scipion-em
 scipion-pyworkflow
-scipion-chem

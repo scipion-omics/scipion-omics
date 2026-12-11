@@ -1,0 +1,60 @@
+name: Build & test plugin
+
+on:
+  workflow_dispatch:
+  pull_request:
+
+# A new push to the same pull request cancels the run still in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -l {0}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+
+      - name: Setup enviroment
+        uses: scipion-chem/.github/.github/composites/install-scipion@03a4e0cc2d6bb2e45e00ff8d267c40fc74d9bfbe # main, 2026-12-10
+
+      - name: Install plugin from pull request
+        working-directory: ${{ github.workspace }}
+        run: ../scipion/scipion3 installp -p . --devel
+
+      # The whole suite takes about 15 minutes. A hung tool fails the step
+      # instead of running until the 6-hour job limit.
+      - name: Run tests
+        timeout-minutes: 60
+        working-directory: ${{ github.workspace }}/${{ vars.FOLDER_WITH_VERSION || 'pwomics' }}
+        run: |
+          pip install --user --only-binary :all: scipion-testrunner==1.0.1
+          scipion_testrunner ${{ github.workspace }}/../scipion/scipion3 ${{ vars.FOLDER_WITH_VERSION || 'pwomics' }} --noGpu --testData=testData.json
+
+      - name: Show processes still running
+        if: failure() || cancelled()
+        run: |
+          ps -eo pid,ppid,etime,args --forest | grep -v -E '^\s*[0-9]+\s+[0-9]+\s+\S+\s+\[' || true
+          for pid in $(pgrep -x java); do
+            echo "=== Java thread dump, pid $pid"
+            "$HOME/miniconda3/envs/rnaseq-1.0/bin/jstack" "$pid" || true
+          done
+
+      - name: Upload test project logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scipion-test-logs
+          path: |
+            ~/ScipionUserData/projects/*/Runs/*/logs/
+            ~/ScipionUserData/projects/*/Runs/*/extra/fastqc/
+          if-no-files-found: warn
+          retention-days: 7

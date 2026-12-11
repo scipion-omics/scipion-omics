@@ -8,6 +8,11 @@ transcriptomics and proteomics workflows.
 Current protocols
 =================
 
+The protocol menu is grouped by omics field.
+
+Transcriptomics
+---------------
+
 - **Imports**: FASTQ files, reference genomes (local or downloaded), VCF files (local or downloaded),
   Ensembl VEP caches (local folder/archive or downloaded).
 - **Quality control**: fastp filtering with FastQC reports.
@@ -15,6 +20,10 @@ Current protocols
 - **Expression**: Cufflinks transcript assembly and quantification.
 - **Variants**: GATK HaplotypeCaller and Mutect2, bcftools isec, Ensembl VEP annotation and
   translation of variants to amino-acid changes and pVACseq neoantigens.
+
+Proteomics
+----------
+
 - **Antimicrobial targets**: download of NCBI proteomes and of the DEG essential gene
   database; plasmid, membrane topology (TMbed or DeepTMHMM), host non-homology and
   essentiality (BLASTP) and conservation (CD-HIT) filters; eggNOG-mapper functional

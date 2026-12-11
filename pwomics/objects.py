@@ -919,6 +919,76 @@ class VariantAnnotation(data.EMFile):
     def getReferenceValidation(self): return self._referenceValidation.get()
 
 
+class VEPCache(data.EMObject):
+    """Installed Ensembl VEP cache usable offline with ``vep --cache``.
+
+    cacheRoot is the ``--dir_cache`` folder. The annotation data of this
+    object live in cacheRoot/<species>[_refseq|_merged]/<release>_<assembly>,
+    which must contain VEP's info.txt. cacheType is ensembl, refseq or
+    merged; the latter two are passed to VEP as ``--refseq``/``--merged``.
+    source records whether it was downloaded or imported, and from where.
+    """
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self._cacheRoot = pwobj.String(kwargs.get('cacheRoot'))
+        self._species = pwobj.String(kwargs.get('species'))
+        self._scientificName = pwobj.String(kwargs.get('scientificName'))
+        self._assembly = pwobj.String(kwargs.get('assembly'))
+        self._cacheVersion = pwobj.Integer(kwargs.get('cacheVersion'))
+        self._cacheType = pwobj.String(kwargs.get('cacheType', 'ensembl'))
+        self._source = pwobj.String(kwargs.get('source'))
+        self._url = pwobj.String(kwargs.get('url'))
+        self._checksum = pwobj.String(kwargs.get('checksum'))
+        self._regions = pwobj.Integer(kwargs.get('regions'))
+        self._files = pwobj.Integer(kwargs.get('files'))
+        self._cacheInfo = pwobj.String(kwargs.get('cacheInfo'))
+
+    def getCacheRoot(self): return self._cacheRoot.get()
+    def setCacheRoot(self, value): self._cacheRoot.set(value)
+    def getSpecies(self): return self._species.get()
+    def getScientificName(self): return self._scientificName.get()
+    def getAssembly(self): return self._assembly.get()
+    def getCacheVersion(self): return self._cacheVersion.get()
+    def getCacheType(self): return self._cacheType.get() or 'ensembl'
+    def getSource(self): return self._source.get()
+    def getUrl(self): return self._url.get()
+    def getChecksum(self): return self._checksum.get()
+    def getRegions(self): return self._regions.get()
+    def getFileCount(self): return self._files.get()
+    def getCacheInfo(self): return self._cacheInfo.get()
+
+    def getSpeciesDirName(self):
+        cacheType = self.getCacheType()
+        return self.getSpecies() if cacheType == 'ensembl' else '{}_{}'.format(self.getSpecies(), cacheType)
+
+    def getCacheDirectory(self):
+        if not self.getCacheRoot() or not self.getSpecies():
+            return None
+        return os.path.join(self.getCacheRoot(), self.getSpeciesDirName(),
+                            '{}_{}'.format(self.getCacheVersion(), self.getAssembly()))
+
+    def getInfoFile(self):
+        directory = self.getCacheDirectory()
+        return os.path.join(directory, 'info.txt') if directory else None
+
+    def getVepArguments(self):
+        """Arguments selecting this cache in an offline VEP command."""
+        arguments = ['--dir_cache', os.path.abspath(self.getCacheRoot()), '--cache_version', self.getCacheVersion(),
+                     '--species', self.getSpecies(), '--assembly', self.getAssembly()]
+        if self.getCacheType() in ('refseq', 'merged'):
+            arguments.append('--' + self.getCacheType())
+        return arguments
+
+    def getFiles(self):
+        directory = self.getCacheDirectory()
+        return [directory] if directory else []
+
+    def __str__(self):
+        return 'VEPCache ({}, {}, release {}, {})'.format(self.getSpecies(), self.getAssembly(),
+                                                          self.getCacheVersion(), self.getCacheType())
+
+
 class MutationReport(data.EMFile):
     """Candidate CSV, mutation/transcript TSV and WT/MUT peptide FASTA.
 

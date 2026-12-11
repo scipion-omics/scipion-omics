@@ -30,7 +30,7 @@ import shutil
 import tempfile
 
 from pwem.protocols import EMProtocol
-from pyworkflow.protocol.params import BooleanParam, IntParam, PathParam, PointerParam, StringParam
+from pyworkflow.protocol.params import BooleanParam, EnumParam, IntParam, PathParam, PointerParam, StringParam
 
 from pwomics.objects import VariantAnnotation
 from pwomics.utils.utilsRNA import GATKPreparationMixin, iterVepRows
@@ -46,11 +46,12 @@ class ProtVEP(GATKPreparationMixin, EMProtocol):
     outputAllAnnotations always retains the complete annotation. Disable
     selectMissense to pass all consequences to outputAnnotations.
 
-    Supply an installed Ensembl cache root, species, assembly and cache
+    Select a VEPCache produced by the download/import VEP cache protocols,
+    or supply an installed Ensembl cache root, species, assembly and cache
     version. cacheDirectory must contain species/version_assembly/info.txt.
     Human and mouse use homo_sapiens/GRCh38 and mus_musculus/GRCm39,
     respectively. Species and assembly must agree with VCF metadata when
-    available. Cache resources are not downloaded by this protocol. Use a
+    available. Use 'download vep cache' to obtain a cache. Use a
     cache release compatible with the installed VEP (116 by default).
     A cache made for another genome cannot be substituted by renaming it.
 
@@ -69,15 +70,41 @@ class ProtVEP(GATKPreparationMixin, EMProtocol):
 
     _label = 'VEP annotation / missense selection'
 
+    CACHE_FROM_OBJECT = 0
+    CACHE_FROM_FOLDER = 1
+
     def _defineParams(self, form):
         form.addSection(label='Input')
         form.addParam('inputVCF', PointerParam, pointerClass='VCFFile', label='Variants:')
-        form.addParam('cacheDirectory', PathParam, label='VEP cache root:')
-        form.addParam('species', StringParam, default='homo_sapiens', label='Ensembl species:')
-        form.addParam('assembly', StringParam, default='GRCh38', label='Genome assembly:')
-        form.addParam('cacheVersion', IntParam, default=116, label='Cache release:')
+        form.addParam('cacheSource', EnumParam, choices=['VEP cache object', 'Cache folder'],
+                      default=self.CACHE_FROM_OBJECT, label='VEP cache from:',
+                      help='Use the output of the download/import VEP cache protocols, '
+                           'or type the cache folder and its species, assembly and release.')
+        form.addParam('inputCache', PointerParam, pointerClass='VEPCache', allowsNull=True,
+                      condition='cacheSource == %d' % self.CACHE_FROM_OBJECT, label='VEP cache:')
+        manual = 'cacheSource == %d' % self.CACHE_FROM_FOLDER
+        form.addParam('cacheDirectory', PathParam, condition=manual, label='VEP cache root:')
+        form.addParam('species', StringParam, default='homo_sapiens', condition=manual, label='Ensembl species:')
+        form.addParam('assembly', StringParam, default='GRCh38', condition=manual, label='Genome assembly:')
+        form.addParam('cacheVersion', IntParam, default=116, condition=manual, label='Cache release:')
         form.addParam('selectMissense', BooleanParam, default=True, label='Select missense effects:')
         form.addParallelSection(threads=4, mpi=1)
+
+    def _getCacheSettings(self):
+        """Cache root, species, assembly, release and extra VEP flags in use."""
+        if self.cacheSource.get() == self.CACHE_FROM_OBJECT:
+            cache = self.inputCache.get()
+            if cache is None:
+                return None
+            cacheType = cache.getCacheType()
+            return {'root': cache.getCacheRoot() or '', 'species': cache.getSpecies() or '',
+                    'assembly': cache.getAssembly() or '', 'version': cache.getCacheVersion() or 0,
+                    'speciesDir': cache.getSpeciesDirName() or '',
+                    'flags': ['--' + cacheType] if cacheType in ('refseq', 'merged') else []}
+        species = self.species.get() or ''
+        return {'root': self.cacheDirectory.get() or '', 'species': species,
+                'assembly': self.assembly.get() or '', 'version': self.cacheVersion.get() or 0,
+                'speciesDir': species, 'flags': []}
 
     def _getCommandFile(self):
         return self._getExtraPath('vep_commands.txt')
@@ -89,19 +116,22 @@ class ProtVEP(GATKPreparationMixin, EMProtocol):
     def _validate(self):
         errors = []
         obj = self.inputVCF.get()
-        self._validateVcf(obj, errors)
-        species, assembly = self.species.get() or '', self.assembly.get() or ''
+        settings = self._getCacheSettings()
+        if settings is None:
+            return errors + ['Select a VEP cache.']
+        self._validateVcf(obj, errors, settings)
+        species, assembly = settings['species'], settings['assembly']
         if not re.fullmatch(r'[a-z][a-z0-9_]+', species) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', assembly):
             errors.append('Use an Ensembl species name and a valid assembly name.')
-        cache = os.path.join(self.cacheDirectory.get() or '', species,
-                             '{}_{}'.format(self.cacheVersion.get(), assembly), 'info.txt')
+        cache = os.path.join(settings['root'], settings['speciesDir'],
+                             '{}_{}'.format(settings['version'], assembly), 'info.txt')
         if not os.path.isfile(cache):
             errors.append('VEP cache info.txt not found: {}'.format(cache))
-        if self.cacheVersion.get() < 1 or self.numberOfThreads.get() < 1:
+        if settings['version'] < 1 or self.numberOfThreads.get() < 1:
             errors.append('Cache release and thread count must be positive.')
         return errors
 
-    def _validateVcf(self, obj, errors):
+    def _validateVcf(self, obj, errors, settings):
         if obj is None or not obj.getFileName() or not os.path.isfile(obj.getFileName()):
             errors.append('An existing input VCF is required.')
         else:
@@ -109,9 +139,9 @@ class ProtVEP(GATKPreparationMixin, EMProtocol):
                 self.readVCFContigs(obj.getFileName())
             except (OSError, RuntimeError, ValueError, EOFError) as error:
                 errors.append(str(error))
-            if obj.getAssembly() and obj.getAssembly() != self.assembly.get():
+            if obj.getAssembly() and obj.getAssembly() != settings['assembly']:
                 errors.append('VCF and VEP assemblies differ.')
-            if obj.getScientificName() and obj.getScientificName().lower().replace(' ', '_') != self.species.get():
+            if obj.getScientificName() and obj.getScientificName().lower().replace(' ', '_') != settings['species']:
                 errors.append('VCF and VEP species differ.')
 
     def annotateStep(self):
@@ -121,13 +151,14 @@ class ProtVEP(GATKPreparationMixin, EMProtocol):
             raise RuntimeError('; '.join(errors))
         with open(self._getCommandFile(), 'w') as commandFile:
             commandFile.write('')
+        settings = self._getCacheSettings()
         with tempfile.TemporaryDirectory(prefix='vep_', dir=self._getExtraPath()) as work:
             raw = os.path.join(work, 'all.tsv')
             self.runTool('vep', ['--input_file', self.inputVCF.get().getFileName(),
                 '--output_file', raw, '--format', 'vcf', '--tab', '--cache', '--offline',
-                '--dir_cache', os.path.abspath(self.cacheDirectory.get()),
-                '--cache_version', self.cacheVersion.get(), '--species', self.species.get(),
-                '--assembly', self.assembly.get(), '--uniprot', '--protein', '--symbol',
+                '--dir_cache', os.path.abspath(settings['root']),
+                '--cache_version', settings['version'], '--species', settings['species'],
+                '--assembly', settings['assembly']] + settings['flags'] + ['--uniprot', '--protein', '--symbol',
                 '--transcript_version', '--tsl', '--fork', self.numberOfThreads.get(),
                 '--no_stats', '--force_overwrite'])
             rawStats = self._annotationStatistics(raw)
@@ -175,11 +206,12 @@ class ProtVEP(GATKPreparationMixin, EMProtocol):
 
     def createOutputStep(self):
         obj = self.inputVCF.get()
+        settings = self._getCacheSettings()
         with open(self._getExtraPath('annotation', 'statistics.json')) as handle:
             statistics = json.load(handle)
         raw = VariantAnnotation(filename=self._getExtraPath('annotation', 'all.tsv'),
-            scientificName=obj.getScientificName() or self.species.get().replace('_', ' ').capitalize(),
-            assembly=self.assembly.get(), cacheVersion=self.cacheVersion.get(),
+            scientificName=obj.getScientificName() or settings['species'].replace('_', ' ').capitalize(),
+            assembly=settings['assembly'], cacheVersion=settings['version'],
             command=self.readCommandHistory(), sourceVcf=obj.getFileName(), referenceFasta=obj.getReferenceFasta(),
             statistics=json.dumps(statistics['all']), selection='all consequences',
             referenceValidation='VCF header and declared species/assembly checked; REF alleles not checked')
@@ -191,10 +223,14 @@ class ProtVEP(GATKPreparationMixin, EMProtocol):
         self._defineOutputs(outputAllAnnotations=raw, outputAnnotations=selected)
         self._defineSourceRelation(obj, raw)
         self._defineSourceRelation(obj, selected)
+        if self.cacheSource.get() == self.CACHE_FROM_OBJECT:
+            self._defineSourceRelation(self.inputCache, raw)
+            self._defineSourceRelation(self.inputCache, selected)
 
     def _summary(self):
+        settings = self._getCacheSettings() or {'species': None, 'assembly': None, 'version': None}
         summary = ['Offline VEP; species: {}; assembly: {}; cache release: {}; missense selection: {}.'.format(
-            self.species.get(), self.assembly.get(), self.cacheVersion.get(), self.selectMissense.get())]
+            settings['species'], settings['assembly'], settings['version'], self.selectMissense.get())]
         if hasattr(self, 'outputAnnotations'):
             try:
                 allStats = json.loads(self.outputAllAnnotations.getStatistics() or '{}')

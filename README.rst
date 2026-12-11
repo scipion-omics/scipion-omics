@@ -8,7 +8,8 @@ transcriptomics and proteomics workflows.
 Current protocols
 =================
 
-- **Imports**: FASTQ files, reference genomes (local or downloaded), VCF files (local or downloaded).
+- **Imports**: FASTQ files, reference genomes (local or downloaded), VCF files (local or downloaded),
+  Ensembl VEP caches (local folder/archive or downloaded).
 - **Quality control**: fastp filtering with FastQC reports.
 - **Alignment**: RNA-seq alignment (STAR / HISAT2) and Picard processing.
 - **Expression**: Cufflinks transcript assembly and quantification.

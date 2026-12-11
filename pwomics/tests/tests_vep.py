@@ -54,6 +54,7 @@ class TestVEP(unittest.TestCase):
         os.makedirs(cache)
         with open(os.path.join(cache, 'info.txt'), 'w') as handle:
             handle.write('test cache fixture; not a real annotation cache\n')
+        self.protocol.cacheSource.set(ProtVEP.CACHE_FROM_FOLDER)
         self.protocol.cacheDirectory.set(os.path.join(self.work.name, 'cache'))
         path = os.path.join(self.work.name, 'input.vcf')
         with open(path, 'w') as handle:
@@ -132,6 +133,7 @@ class TestVEP(unittest.TestCase):
         tools = {name: shutil.which(name, path=searchPath) for name in ('vep', 'filter_vep')}
         if not cache or not vcf or not all(tools.values()):
             self.skipTest('Set VEP_TEST_CACHE, VEP_TEST_VCF and provide vep/filter_vep for real annotation.')
+        self.protocol.cacheSource.set(ProtVEP.CACHE_FROM_FOLDER)
         self.protocol.cacheDirectory.set(cache)
         self.protocol.inputVCF.set(VCFFile(filename=vcf))
         self.protocol.species.set(os.environ.get('VEP_TEST_SPECIES', 'homo_sapiens'))

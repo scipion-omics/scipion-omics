@@ -312,7 +312,7 @@ class TestDownloadVCF(BaseTest):
             ProtDownloadVCF,
             source=ProtDownloadVCF.SOURCE_NCBI,
             speciesSelection=ProtDownloadVCF.SPECIES_CUSTOM,
-            customSpecies='Bos taurus;Oryza sativa',
+            customSpecies='Anopheles gambiae;Helicobacter pylori',
             ncbiAssemblies='Latest'
         )
 

@@ -21,7 +21,7 @@ jobs:
     
     - name: Get tag name
       id: variables
-      working-directory: ${{ github.workspace }}/${{ vars.FOLDER_WITH_VERSION }}
+      working-directory: ${{ github.workspace }}/${{ vars.FOLDER_WITH_VERSION || 'pwomics' }}
       run: |
         VERSION=$(python -c "from version import __version__; print(__version__)")
         echo "TAG_NAME=$VERSION" >> $GITHUB_OUTPUT

@@ -38,6 +38,10 @@ PICARD_DIC = {'name': 'picard', 'version': '3.4.0'}
 GATK_DIC = {'name': 'gatk4', 'version': '4.6.2.0'}
 CUFFLINKS_DIC = {'name': 'cufflinks','version': '2.2.1','home': 'CUFFLINKS_HOME'}
 VEP_DIC = {'name': 'ensembl-vep', 'version': '116.3'}
+# Keeps CPython in the RNA-seq environment. Without it, installing ensembl-vep can
+# switch Python to GraalPy, whose GraalVM Java has no font library: FastQC then
+# fails to draw its plots and waits forever.
+CPYTHON_PIN = '"python=3.10.*=*_cpython"'
 PVACTOOLS_DIC = {'name': 'pvactools', 'version': '7.1.7', 'home': 'PVACTOOLS_HOME'}
 # ---------------- Antimicrobial target workflow ----------------
 # Membrane topology prediction. TMbed (Apache-2.0) is the default and needs no licence;

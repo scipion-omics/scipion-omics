@@ -119,17 +119,18 @@ class Plugin(pwem.Plugin):
             f'gatk4={GATK_DIC["version"]} '
             f'igv={IGV_DIC["version"]} '
             f'igvtools={IGVTOOLS_DIC["version"]} '
-            f'ncbi-datasets-cli={NCBI_DATASETS_DIC["version"]}',
+            f'ncbi-datasets-cli={NCBI_DATASETS_DIC["version"]} '
+            f'{CPYTHON_PIN}',
             'RNASEQ_ENV_CREATED'
         ).addCommand(
             f'conda install -y -n {rnaseqEnvName} '
             f'-c conda-forge -c bioconda '
-            f'bcftools={BCFTOOLS_DIC["version"]}',
+            f'bcftools={BCFTOOLS_DIC["version"]} {CPYTHON_PIN}',
             'RNASEQ_BCFTOOLS_INSTALLED'
         ).addCommand(
             f'conda install -y -n {rnaseqEnvName} '
             f'-c conda-forge -c bioconda '
-            f'ensembl-vep={VEP_DIC["version"]}',
+            f'ensembl-vep={VEP_DIC["version"]} {CPYTHON_PIN}',
             'RNASEQ_VARIANT_ANNOTATION_TOOLS_INSTALLED'
         ).addPackage(
             env,

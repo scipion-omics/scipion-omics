@@ -30,8 +30,31 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: ../scipion/scipion3 installp -p . --devel
 
+      # The whole suite takes about 15 minutes. A hung tool fails the step
+      # instead of running until the 6-hour job limit.
       - name: Run tests
+        timeout-minutes: 60
         working-directory: ${{ github.workspace }}/${{ vars.FOLDER_WITH_VERSION || 'pwomics' }}
         run: |
           pip install --user --only-binary :all: scipion-testrunner==1.0.1
           scipion_testrunner ${{ github.workspace }}/../scipion/scipion3 ${{ vars.FOLDER_WITH_VERSION || 'pwomics' }} --noGpu --testData=testData.json
+
+      - name: Show processes still running
+        if: failure() || cancelled()
+        run: |
+          ps -eo pid,ppid,etime,args --forest | grep -v -E '^\s*[0-9]+\s+[0-9]+\s+\S+\s+\[' || true
+          for pid in $(pgrep -x java); do
+            echo "=== Java thread dump, pid $pid"
+            "$HOME/miniconda3/envs/rnaseq-1.0/bin/jstack" "$pid" || true
+          done
+
+      - name: Upload test project logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scipion-test-logs
+          path: |
+            ~/ScipionUserData/projects/*/Runs/*/logs/
+            ~/ScipionUserData/projects/*/Runs/*/extra/fastqc/
+          if-no-files-found: warn
+          retention-days: 7

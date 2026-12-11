@@ -87,6 +87,16 @@ class TestVEPCacheHelpers(unittest.TestCase):
         self.assertEqual(vepCache.getScientificName('mus_musculus'), 'Mus musculus')
         self.assertEqual(vepCache.getScientificName('canis_lupus_familiaris'), 'Canis lupus familiaris')
 
+    def testArchiveListing(self):
+        # Shape of the Ensembl FTP folder listing (Apache index).
+        html = ('<a href="?C=N;O=D">Name</a> <a href="/pub/release-116/variation/">Parent Directory</a>\n'
+                '<a href="CHECKSUMS">CHECKSUMS</a>\n'
+                '<a href="saccharomyces_cerevisiae_vep_116_R64-1-1.tar.gz">saccharomyces_cer..&gt;</a>\n'
+                '<a href="homo_sapiens_refseq_vep_116_GRCh38.tar.gz">homo_sapiens_ref..&gt;</a>\n')
+        self.assertEqual(vepCache.parseArchiveListing(html), {'saccharomyces_cerevisiae_vep_116_R64-1-1.tar.gz',
+                                                              'homo_sapiens_refseq_vep_116_GRCh38.tar.gz'})
+        self.assertEqual(vepCache.parseArchiveListing(''), set())
+
     def testChecksums(self):
         text = ('56036 26996736 homo_sapiens_vep_116_GRCh38.tar.gz\n'
                 '46365 2736190 mus_musculus_vep_116_GRCm39.tar.gz\nnot a checksum line\n')
@@ -183,12 +193,16 @@ class TestDownloadVEPCache(unittest.TestCase):
         checksum, blocks = vepCache.bsdSum(self.archive)
         self.checksums = ('{} {} mus_musculus_vep_116_GRCm39.tar.gz\n'
                           '1 1 homo_sapiens_vep_116_GRCh38.tar.gz\n'.format(checksum, blocks))
+        self.listing = ''.join('<a href="{0}">{0}</a>\n'.format(name) for name in (
+            'CHECKSUMS', 'mus_musculus_vep_116_GRCm39.tar.gz', 'homo_sapiens_vep_116_GRCh38.tar.gz'))
         self.requests = []
 
     def fakeOpen(self, url, headers=None, method=None, timeout=None):
         self.requests.append((url, dict(headers or {})))
         if url.endswith('CHECKSUMS'):
             return FakeResponse(self.checksums.encode())
+        if url.endswith('/'):
+            return FakeResponse(self.listing.encode())
         rangeHeader = (headers or {}).get('Range')
         if rangeHeader:
             start = int(rangeHeader.split('=')[1].rstrip('-'))
@@ -250,6 +264,19 @@ class TestDownloadVEPCache(unittest.TestCase):
         self.protocol.cacheType.set(2)
         self.protocol.assembly.set('')
         with self.assertRaisesRegex(RuntimeError, 'no merged VEP cache'):
+            self.protocol.resolveStep()
+
+    def testArchiveMissingFromChecksums(self):
+        # Ensembl's CHECKSUMS can leave out an archive the folder holds (yeast in release 116).
+        self.checksums = '1 1 homo_sapiens_vep_116_GRCh38.tar.gz\n'
+        cache = self.runSteps()
+        self.assertEqual((cache.getSpecies(), cache.getAssembly()), ('mus_musculus', 'GRCm39'))
+        self.assertIsNone(cache.getChecksum())
+        self.assertIn('no published checksum', cache.getSource())
+        self.assertTrue(self.requests[1][0].endswith('/indexed_vep_cache/'))
+        self.assertTrue(self.requests[2][0].endswith('mus_musculus_vep_116_GRCm39.tar.gz'))
+        self.listing = ''
+        with self.assertRaisesRegex(RuntimeError, 'no ensembl VEP cache for mus_musculus'):
             self.protocol.resolveStep()
 
     def testValidation(self):

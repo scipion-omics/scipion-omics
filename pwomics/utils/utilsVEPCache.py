@@ -107,6 +107,15 @@ def parseChecksums(text):
     return checksums
 
 
+def parseArchiveListing(html):
+    """Cache archive names linked from an Ensembl FTP folder listing (HTML)."""
+    names = set()
+    for href in re.findall(r'href="([^"?#/]+)"', html or ''):
+        if parseArchiveName(href):
+            names.add(href)
+    return names
+
+
 def bsdSumPython(path, chunkSize=1 << 20):
     """BSD 16-bit rotating checksum and 1 KiB block count (``sum -r``)."""
     checksum, size = 0, 0

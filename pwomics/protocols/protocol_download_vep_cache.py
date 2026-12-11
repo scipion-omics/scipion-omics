@@ -125,7 +125,10 @@ class ProtDownloadVEPCache(VEPCacheDestinationMixin, EMProtocol):
     The archive <species>[_refseq|_merged]_vep_<release>_<assembly>.tar.gz
     is downloaded over HTTPS from the Ensembl FTP site. Interrupted
     transfers are resumed. Its size and BSD checksum are checked against
-    the release CHECKSUMS file before it is unpacked. Unpacking accepts
+    the release CHECKSUMS file before it is unpacked. A few archives are
+    missing from CHECKSUMS (release 116: yeast, C. elegans, Drosophila);
+    they are found in the folder listing and downloaded unverified, with a
+    warning. Unpacking accepts
     only regular files below one species/release_assembly folder; the cache
     is published with a rename once info.txt and the sequence regions are
     validated. outputCache (VEPCache) feeds the VEP annotation protocol.
@@ -223,12 +226,15 @@ class ProtDownloadVEPCache(VEPCacheDestinationMixin, EMProtocol):
         species, cacheType, release = self._getSpecies(), self._getCacheType(), self.release.get()
         baseUrl = vepCache.INDEXED_CACHE_URL.format(release=int(release))
         checksums = vepCache.parseChecksums(self._readText(baseUrl + vepCache.CHECKSUMS_NAME))
-        available = {}
-        for name, checksum in checksums.items():
-            parsed = vepCache.parseArchiveName(name)
-            if parsed and parsed['species'] == species and parsed['cacheType'] == cacheType \
-                    and parsed['release'] == release:
-                available[parsed['assembly']] = (name, checksum)
+        available = self._matchArchives(checksums, species, cacheType, release)
+        if not available:
+            # Ensembl's CHECKSUMS leaves out a few archives that the folder does hold
+            # (release 116: yeast, C. elegans and Drosophila). Those are downloaded unverified.
+            listed = vepCache.parseArchiveListing(self._readText(baseUrl))
+            available = self._matchArchives(dict.fromkeys(listed, (None, None)), species, cacheType, release)
+            if available:
+                self.warning('Ensembl publishes no checksum for the {} cache of release {}; '
+                             'the download cannot be verified.'.format(species, release))
         assembly = (self.assembly.get() or '').strip()
         if not available:
             raise RuntimeError('Ensembl release {} has no {} VEP cache for {}.'.format(release, cacheType, species))
@@ -249,7 +255,18 @@ class ProtDownloadVEPCache(VEPCacheDestinationMixin, EMProtocol):
         os.makedirs(self._getExtraPath(), exist_ok=True)
         with open(self._getRequestFile(), 'w') as handle:
             json.dump(request, handle, indent=2)
-        self.info('Selected {} ({} KiB).'.format(request['url'], blocks))
+        self.info('Selected {}{}.'.format(request['url'], ' ({} KiB)'.format(blocks) if blocks else ''))
+
+    @staticmethod
+    def _matchArchives(archives, species, cacheType, release):
+        """Assembly -> (archive name, (checksum, blocks)) for one species, cache type and release."""
+        available = {}
+        for name, checksum in archives.items():
+            parsed = vepCache.parseArchiveName(name)
+            if parsed and parsed['species'] == species and parsed['cacheType'] == cacheType \
+                    and parsed['release'] == release:
+                available[parsed['assembly']] = (name, checksum)
+        return available
 
     def _getCacheDirectory(self, request):
         return os.path.join(request['root'], vepCache.getSpeciesDirName(request['species'], request['cacheType']),
@@ -272,25 +289,29 @@ class ProtDownloadVEPCache(VEPCacheDestinationMixin, EMProtocol):
         archive = self._getArchivePath(request)
         os.makedirs(os.path.dirname(archive), exist_ok=True)
         expected = (request['checksum'], request['blocks'])
-        if os.path.isfile(archive) and vepCache.bsdSum(archive) == expected:
-            self.info('Verified archive already present: {}'.format(archive))
+        verified = request['checksum'] is not None
+        if os.path.isfile(archive) and (not verified or vepCache.bsdSum(archive) == expected):
+            # An archive only gets its final name once the whole download is in.
+            self.info('{} archive already present: {}'.format('Verified' if verified else 'Complete', archive))
             return
         # Archive plus unpacked cache must fit (the unpacked cache is about the archive size).
-        self._checkFreeSpace(request['root'], 2.1 * request['blocks'] * 1024)
+        # Without a CHECKSUMS entry the size is unknown until the server answers.
+        if request['blocks']:
+            self._checkFreeSpace(request['root'], 2.1 * request['blocks'] * 1024)
         with open(archive + '.lock', 'w') as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError:
                 raise RuntimeError('Another process is downloading {}.'.format(archive))
             self._downloadResumable(request['url'], archive + '.part')
-            checksum = vepCache.bsdSum(archive + '.part')
-            if checksum != expected:
+            checksum = vepCache.bsdSum(archive + '.part') if verified else None
+            if verified and checksum != expected:
                 os.remove(archive + '.part')
                 raise RuntimeError('Checksum mismatch for {}: got {} {}, expected {} {}.'.format(
                     request['archive'], checksum[0], checksum[1], expected[0], expected[1]))
             os.replace(archive + '.part', archive)
         os.remove(archive + '.lock')
-        self.info('Downloaded and verified {}.'.format(archive))
+        self.info('Downloaded {}{}.'.format('and verified ' if verified else '', archive))
 
     def extractStep(self):
         request = self._readRequest()
@@ -310,8 +331,11 @@ class ProtDownloadVEPCache(VEPCacheDestinationMixin, EMProtocol):
 
     def createOutputStep(self):
         request = self._readRequest()
-        self._cacheOutput(self._getCacheDirectory(request), source='Downloaded from Ensembl',
-                          url=request['url'], checksum='{} {}'.format(request['checksum'], request['blocks']))
+        checksum = '{} {}'.format(request['checksum'], request['blocks']) \
+            if request['checksum'] is not None else None
+        self._cacheOutput(self._getCacheDirectory(request),
+                          source='Downloaded from Ensembl' + ('' if checksum else ' (no published checksum)'),
+                          url=request['url'], checksum=checksum)
 
     # ---------------------------------------------------------------------
     # HTTP
@@ -390,6 +414,8 @@ class ProtDownloadVEPCache(VEPCacheDestinationMixin, EMProtocol):
         if not hasattr(self, 'outputCache'):
             return []
         cache = self.outputCache
+        check = ('verified against its published checksum' if cache.getChecksum()
+                 else 'not verified, because Ensembl publishes no checksum for it')
         return ['The Ensembl VEP indexed cache release {} for {} ({}) was downloaded from the Ensembl '
-                'FTP site and verified against its published checksum.'.format(
-                    cache.getCacheVersion(), cache.getScientificName(), cache.getAssembly())]
+                'FTP site and {}.'.format(cache.getCacheVersion(), cache.getScientificName(),
+                                          cache.getAssembly(), check)]

@@ -200,17 +200,18 @@ class ProtGATKMutect2(GATKPreparationMixin, EMProtocol):
     Output
     ---------------------------------------------------------------------
 
-    outputUnfilteredVCF : VCFFile
-        Mutect2 calls before ``FilterMutectCalls``, restricted to the
-        selected variant types when an exclusive mode is used.
-
     outputVCF : VCFFile
         Calls annotated by ``FilterMutectCalls`` when filtering is enabled,
-        restricted to the selected variant types. When filtering is
-        disabled, this is a clone of ``outputUnfilteredVCF`` and refers to
-        the same file.
+        otherwise the Mutect2 calls themselves; in both cases restricted to
+        the selected variant types when an exclusive mode is used.
 
-    Both outputs store the prepared reference FASTA, tabix index, compression
+    outputUnfilteredVCF : VCFFile
+        Only when filtering is enabled: the Mutect2 calls before
+        ``FilterMutectCalls``, restricted in the same way. Without filtering
+        there is a single output, so each run is listed once when a VCF is
+        selected.
+
+    The outputs store the prepared reference FASTA, tabix index, compression
     status, actual tumor/normal sample names, GATK/Mutect2 provenance, selected
     variant type and whether FilterMutectCalls was applied. The filtering flag
     means filters were annotated, not that only passing variants were retained.
@@ -594,9 +595,11 @@ class ProtGATKMutect2(GATKPreparationMixin, EMProtocol):
 
     def createOutputStep(self):
         unfiltered = self._makeVcf(self._getSelectedVcf(self._getUnfilteredVcf()), filteringApplied=False)
-        filtered = (self._makeVcf(self._getSelectedVcf(self._getFilteredVcf()), filteringApplied=True)
-                    if self.filterCalls.get() else unfiltered.clone())
-        outputs = {'outputUnfilteredVCF': unfiltered, 'outputVCF': filtered}
+        if self.filterCalls.get():
+            filtered = self._makeVcf(self._getSelectedVcf(self._getFilteredVcf()), filteringApplied=True)
+            outputs = {'outputUnfilteredVCF': unfiltered, 'outputVCF': filtered}
+        else:
+            outputs = {'outputVCF': unfiltered}
         self._defineOutputs(**outputs)
         inputs = [self.inputTumor]
         if self.useNormal.get():
@@ -739,12 +742,15 @@ class ProtGATKMutect2(GATKPreparationMixin, EMProtocol):
             summary.append('Normal sample: {}'.format(output.getNormalSample()))
         summary.extend(['Output VCF: {}'.format(output.getFileName()),
                         'Original Mutect2 candidates: {}'.format(self._getUnfilteredVcf())])
-        if self.variantType.get() != 0:
+        if self.variantType.get() != 0 and hasattr(self, 'outputUnfilteredVCF'):
             summary.append('Unfiltered selected records: {}'.format(self.outputUnfilteredVCF.getFileName()))
         if self.filterCalls.get():
             filterNote = 'FilterMutectCalls annotates candidates; failed records remain in the output.'
-        else:
+        elif hasattr(self, 'outputUnfilteredVCF'):
+            # Runs made before the single-output change still carry both outputs.
             filterNote = 'Both VCF outputs refer to the same unfiltered result.'
+        else:
+            filterNote = 'FilterMutectCalls was not run; the output holds the unfiltered calls.'
         summary.extend([
             'Index: {}'.format(output.getIndexFile() or 'not available'),
             'Species: {}; assembly: {}'.format(output.getScientificName() or 'unknown',

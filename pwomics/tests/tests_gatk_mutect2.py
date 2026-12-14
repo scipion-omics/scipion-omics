@@ -189,7 +189,11 @@ class TestGATKMutect2(BaseTest):
         expectedSamples = {self.SAMPLE_NAME}
         alignment = protocol.inputTumor.get()
         records = {}
-        for name in ('outputUnfilteredVCF', 'outputVCF'):
+        names = ('outputUnfilteredVCF', 'outputVCF') if protocol.filterCalls.get() else ('outputVCF',)
+        if not protocol.filterCalls.get():
+            self.assertFalse(hasattr(protocol, 'outputUnfilteredVCF'),
+                             'Without FilterMutectCalls there must be a single VCF output.')
+        for name in names:
             self.assertTrue(hasattr(protocol, name), 'Missing {}'.format(name))
             output = getattr(protocol, name)
             self._assertNonemptyFile(output.getFileName())
@@ -227,8 +231,6 @@ class TestGATKMutect2(BaseTest):
             self._assertNonemptyFile(protocol._getStatsFile())
             self.assertEqual([record[:5] for record in records['outputVCF']],
                              [record[:5] for record in records['outputUnfilteredVCF']])
-        else:
-            self.assertEqual(protocol.outputVCF.getFileName(), protocol.outputUnfilteredVCF.getFileName())
         return records
 
     def _readCommands(self, protocol):

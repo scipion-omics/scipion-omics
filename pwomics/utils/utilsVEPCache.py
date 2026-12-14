@@ -284,7 +284,6 @@ def extractCacheArchive(archive, destinationRoot, expected=None, overwrite=False
                     source = tar.extractfile(member)
                     with open(target, 'wb') as output:
                         shutil.copyfileobj(source, output, 1 << 20)
-                    os.chmod(target, 0o644)
                     count += 1
                     if log and count % 20000 == 0:
                         log('Extracted {} files.'.format(count))

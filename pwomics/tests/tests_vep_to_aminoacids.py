@@ -281,3 +281,48 @@ class TestVEPToAminoacids(unittest.TestCase):
             ProtVEPToAminoacids.fetchUniParcSequence(ACCESSION, cache, session)
         self.assertEqual(session.get.call_count, 3)
         self.assertEqual(response.close.call_count, 3)
+
+
+class TestUniParcDownloads(unittest.TestCase):
+    """Batch requests and HTTP 429 handling against UniProt (network mocked)."""
+
+    def setUp(self):
+        self.work = tempfile.TemporaryDirectory(prefix='test_uniparc_')
+        self.addCleanup(self.work.cleanup)
+        self.cache = os.path.join(self.work.name, 'cache')
+
+    def testBatchRequestFillsCache(self):
+        accessions = ['UPI{:010X}'.format(index) for index in range(1, 151)]
+        def answer(url, params=None, timeout=None):
+            requested = params['query'].strip('()').replace('upi:', '').split(' OR ')
+            # The server leaves out one accession; it must stay uncached for the one-by-one download.
+            text = ''.join('>{} status=active\n{}\n'.format(accession, PROTEIN)
+                           for accession in requested if accession != accessions[-1])
+            return Mock(status_code=200, text=text)
+        session = Mock()
+        session.get.side_effect = answer
+        ProtVEPToAminoacids.prefetchUniParcSequences(set(accessions), self.cache, session)
+        self.assertEqual(session.get.call_count, 2)  # 150 accessions in batches of 100
+        self.assertEqual(session.get.call_args.args[0], ProtVEPToAminoacids.UNIPARC_BATCH_URL)
+        self.assertEqual(len(os.listdir(self.cache)), 149)
+        self.assertEqual(ProtVEPToAminoacids.fetchUniParcSequence(accessions[0], self.cache, session), PROTEIN)
+        self.assertEqual(session.get.call_count, 2)  # served from the cache
+        session.get.reset_mock()
+        ProtVEPToAminoacids.prefetchUniParcSequences(set(accessions[:-1]), self.cache, session)
+        session.get.assert_not_called()
+
+    def testRateLimitHonoursRetryAfter(self):
+        limited = Mock(status_code=429, headers={'Retry-After': '7'}, text='')
+        session = Mock()
+        session.get.side_effect = [limited, limited, Mock(status_code=200, text='>{}\n{}\n'.format(ACCESSION, PROTEIN))]
+        with patch('time.sleep') as sleep:
+            self.assertEqual(ProtVEPToAminoacids.fetchUniParcSequence(ACCESSION, self.cache, session), PROTEIN)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [7, 7])
+
+    def testRateLimitGivesUpAfterLimit(self):
+        session = Mock()
+        session.get.return_value = Mock(status_code=429, headers={}, text='')
+        with patch('time.sleep') as sleep, self.assertRaisesRegex(RuntimeError, 'rate limit'):
+            ProtVEPToAminoacids.prefetchUniParcSequences({ACCESSION}, self.cache, session)
+        self.assertEqual(session.get.call_count, ProtVEPToAminoacids.RATE_LIMIT_ATTEMPTS)
+        self.assertEqual(sleep.call_args_list[0].args[0], 2)  # exponential without Retry-After

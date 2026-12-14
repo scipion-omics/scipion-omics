@@ -315,22 +315,112 @@ class ProtVEPToAminoacids(OmicsProtocol):
         return sequence
 
 
+    UNIPARC_BATCH_URL = 'https://rest.uniprot.org/uniparc/stream'
+    UNIPARC_BATCH_SIZE = 100
+    RATE_LIMIT_ATTEMPTS = 8
+    RATE_LIMIT_MAX_WAIT = 120
+
+    @classmethod
+    def _rateLimitWait(cls, retryAfter, rateLimited):
+        """Seconds to wait after HTTP 429: the server's Retry-After, else exponential."""
+        try:
+            seconds = float(retryAfter)
+        except (TypeError, ValueError):
+            seconds = 2 ** rateLimited
+        return min(max(seconds, 1), cls.RATE_LIMIT_MAX_WAIT)
+
     @classmethod
     def downloadUniParcSequence(cls, accession, session, attempts):
+        """Download one sequence. HTTP 429 (rate limit) waits as the server asks and is
+        retried up to RATE_LIMIT_ATTEMPTS times; other failures get ``attempts`` tries."""
         import requests
         import time
-        for attempt in range(attempts):
+        failures, rateLimited = 0, 0
+        while True:
             try:
-                status, sequence = cls.getUniParcResponse(accession, session)
+                status, sequence, retryAfter = cls.getUniParcResponse(accession, session)
             except requests.RequestException as error:
-                if attempt + 1 == attempts:
+                failures += 1
+                if failures >= attempts:
                     raise RuntimeError('UniParc download failed for {}.'.format(accession)) from error
-            else:
-                if status != 429 and status < 500:
-                    return sequence
-                if attempt + 1 == attempts:
-                    raise RuntimeError('UniParc returned HTTP {} for {}.'.format(status, accession))
-            time.sleep(attempt + 1)
+                time.sleep(failures)
+                continue
+            if status == 429:
+                rateLimited += 1
+                if rateLimited >= cls.RATE_LIMIT_ATTEMPTS:
+                    raise RuntimeError('UniParc returned HTTP 429 for {} (rate limit; try again later).'.format(
+                        accession))
+                time.sleep(cls._rateLimitWait(retryAfter, rateLimited))
+                continue
+            if status < 500:
+                return sequence
+            failures += 1
+            if failures >= attempts:
+                raise RuntimeError('UniParc returned HTTP {} for {}.'.format(status, accession))
+            time.sleep(failures)
+
+    @classmethod
+    def prefetchUniParcSequences(cls, accessions, cacheDirectory, session, attempts=3):
+        """Cache missing sequences with one UniProt request per UNIPARC_BATCH_SIZE accessions.
+
+        Asking for each protein separately sends hundreds of requests and UniProt
+        answers HTTP 429. Accessions a batch does not return are left for the
+        one-by-one download, which reports them as missing (404) or failed.
+        """
+        import io
+        import requests
+        import time
+        from Bio import SeqIO
+        os.makedirs(cacheDirectory, exist_ok=True)
+        missing = sorted(accession for accession in accessions
+                         if not os.path.isfile(os.path.join(cacheDirectory, accession + '.fasta')))
+        for start in range(0, len(missing), cls.UNIPARC_BATCH_SIZE):
+            batch = set(missing[start:start + cls.UNIPARC_BATCH_SIZE])
+            query = '({})'.format(' OR '.join('upi:' + accession for accession in sorted(batch)))
+            failures, rateLimited = 0, 0
+            while True:
+                try:
+                    response = session.get(cls.UNIPARC_BATCH_URL, params={'query': query, 'format': 'fasta'},
+                                           timeout=(10, 300))
+                except requests.RequestException as error:
+                    failures += 1
+                    if failures >= attempts:
+                        raise RuntimeError('UniParc batch download failed.') from error
+                    time.sleep(failures)
+                    continue
+                try:
+                    status, text = response.status_code, response.text
+                    retryAfter = response.headers.get('Retry-After') if status == 429 else None
+                finally:
+                    response.close()
+                if status == 429:
+                    rateLimited += 1
+                    if rateLimited >= cls.RATE_LIMIT_ATTEMPTS:
+                        raise RuntimeError('UniParc returned HTTP 429 (rate limit; try again later).')
+                    time.sleep(cls._rateLimitWait(retryAfter, rateLimited))
+                    continue
+                if status >= 500:
+                    failures += 1
+                    if failures >= attempts:
+                        raise RuntimeError('UniParc returned HTTP {} for a batch request.'.format(status))
+                    time.sleep(failures)
+                    continue
+                if status != 200:
+                    raise RuntimeError('UniParc rejected a batch request (HTTP {}).'.format(status))
+                break
+            found = {}
+            for record in SeqIO.parse(io.StringIO(text), 'fasta'):
+                matches = set(re.findall(r'\bUPI[0-9A-F]{10,}\b', record.id)) & batch
+                if len(matches) != 1:
+                    continue
+                accession = matches.pop()
+                if accession in found:
+                    raise RuntimeError('UniParc batch returned {} twice.'.format(accession))
+                sequence = str(record.seq).upper()
+                if sequence:
+                    found[accession] = sequence
+            for accession, sequence in found.items():
+                cls.cacheUniParcSequence(os.path.join(cacheDirectory, accession + '.fasta'), accession, sequence)
 
 
     @classmethod
@@ -340,10 +430,12 @@ class ProtVEPToAminoacids(OmicsProtocol):
                                params={'query': accession, 'format': 'fasta'}, timeout=(10, 60))
         try:
             status = response.status_code
-            if status == 404 or status == 429 or status >= 500:
-                return status, None
+            if status == 429:
+                return status, None, response.headers.get('Retry-After')
+            if status == 404 or status >= 500:
+                return status, None, None
             response.raise_for_status()
-            return status, cls.parseUniParcResponse(response.text, accession)
+            return status, cls.parseUniParcResponse(response.text, accession), None
         except requests.HTTPError as error:
             raise RuntimeError('UniParc rejected {} (HTTP {}).'.format(accession, response.status_code)) from error
         finally:
@@ -425,6 +517,7 @@ class ProtVEPToAminoacids(OmicsProtocol):
         if proteinFasta:
             return cls.readUniParcFasta(proteinFasta, requested)
         with requests.Session() as session:
+            cls.prefetchUniParcSequences(requested, cacheDirectory, session)
             return {accession: sequence for accession in sorted(requested)
                     for sequence in [cls.fetchUniParcSequence(accession, cacheDirectory, session)]
                     if sequence is not None}

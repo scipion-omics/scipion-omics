@@ -152,7 +152,7 @@ class TestVEPToAminoacids(unittest.TestCase):
         rows, rejected, _ = self._run()
         self.assertFalse(rows)
         self.assertEqual([row['reason'] for row in rejected],
-                         ['missing_or_ambiguous_uniparc', 'missing_or_ambiguous_uniparc', 'missing_symbol'])
+                         ['missing_uniparc', 'ambiguous_uniparc', 'missing_symbol'])
 
     def testReferenceMismatchAndUnsupportedChanges(self):
         self._writeRows([('v1', 'T1', '20', 'A/Y', ACCESSION, 'Gene1'),
@@ -326,3 +326,96 @@ class TestUniParcDownloads(unittest.TestCase):
             ProtVEPToAminoacids.prefetchUniParcSequences({ACCESSION}, self.cache, session)
         self.assertEqual(session.get.call_count, ProtVEPToAminoacids.RATE_LIMIT_ATTEMPTS)
         self.assertEqual(sleep.call_args_list[0].args[0], 2)  # exponential without Retry-After
+
+
+ENSP = 'ENSP00000770223'
+
+
+class TestEnsemblFallback(unittest.TestCase):
+    """Rows without a UniParc accession use their ENSP and an Ensembl protein (network mocked)."""
+
+    def setUp(self):
+        self.work = tempfile.TemporaryDirectory(prefix='test_ensembl_')
+        self.addCleanup(self.work.cleanup)
+        self.vep = os.path.join(self.work.name, 'vep.tsv')
+        self.expression = os.path.join(self.work.name, 'isoforms.fpkm_tracking')
+        self.cache = os.path.join(self.work.name, 'cache')
+        with open(self.expression, 'w') as handle:
+            handle.write('tracking_id\tgene_short_name\tFPKM\nT1\tGene1\t2.5\n')
+        with open(self.vep, 'w') as handle:
+            handle.write(HEADER)
+            for variant, uniparc, ensp in (('v1', '', ENSP + '.1'), ('v2', '', ''), ('v3', ACCESSION, ENSP)):
+                handle.write('{}\t1:10\tC\tG1\tT1\tTranscript\tmissense_variant\t20\tY/A\t'
+                             'UNIPARC={};ENSP={};SYMBOL=Gene1\n'.format(variant, uniparc, ensp))
+
+    def _session(self, ensemblRecords):
+        session = Mock()
+        session.get.return_value = Mock(status_code=200, text='>{}\n{}\n'.format(ACCESSION, PROTEIN))
+        session.post.return_value = Mock(status_code=200, headers={}, json=Mock(return_value=ensemblRecords))
+        return session
+
+    def _run(self, session, useEnsembl):
+        directory = os.path.join(self.work.name, 'report')
+        with patch('requests.Session') as factory:
+            factory.return_value.__enter__.return_value = session
+            ProtVEPToAminoacids.buildMutationReport(self.vep, None, directory, expression=self.expression,
+                                                    cacheDirectory=self.cache, useEnsembl=useEnsembl)
+        tables = []
+        for filename in ('mutations.tsv', 'rejected.tsv'):
+            with open(os.path.join(directory, filename)) as handle:
+                tables.append(list(csv.DictReader(handle, delimiter='\t')))
+        return tables, directory
+
+    def testFallbackUsesEnsemblProtein(self):
+        session = self._session([{'id': ENSP, 'query': ENSP, 'seq': PROTEIN + '*'}])
+        (rows, rejected), directory = self._run(session, useEnsembl=True)
+        self.assertEqual([(row['variant'], row['protein_id']) for row in rows], [('v1', ENSP), ('v3', ACCESSION)])
+        self.assertEqual(rows[0]['mutant_peptide'], 'IKLMNPQRSTVWAACDEFGHIKLMN')
+        self.assertEqual([(row['variant'], row['reason']) for row in rejected], [('v2', 'missing_uniparc')])
+        self.assertEqual(session.post.call_args.kwargs['json'], {'ids': [ENSP], 'type': 'protein'})
+        with open(os.path.join(directory, 'reference_sequences.fasta')) as handle:
+            self.assertIn('>{}\n{}\n'.format(ENSP, PROTEIN), handle.read())
+        self.assertEqual(ProtVEPToAminoacids.countEnsemblEffects(os.path.join(directory, 'mutations.tsv')), 1)
+        session.post.reset_mock()
+        self._run(session, useEnsembl=True)
+        session.post.assert_not_called()  # served from the cache
+
+    def testWithoutFallbackKeepsReferenceBehaviour(self):
+        session = self._session([])
+        (rows, rejected), _ = self._run(session, useEnsembl=False)
+        self.assertEqual([row['variant'] for row in rows], ['v3'])
+        self.assertEqual([(row['variant'], row['protein_id'], row['reason']) for row in rejected],
+                         [('v1', ENSP + '.1', 'missing_uniparc'), ('v2', '', 'missing_uniparc')])
+        session.post.assert_not_called()
+
+    def testUnknownEnsemblProteinIsRejected(self):
+        (rows, rejected), _ = self._run(self._session([]), useEnsembl=True)
+        self.assertEqual([row['variant'] for row in rows], ['v3'])
+        self.assertEqual([(row['variant'], row['reason']) for row in rejected],
+                         [('v1', 'missing_ensembl_protein'), ('v2', 'missing_uniparc')])
+
+    def testBatchesAndRateLimit(self):
+        proteins = {'ENSP{:011d}'.format(index) for index in range(1, 61)}
+        def answer(url, json=None, headers=None, timeout=None):
+            return Mock(status_code=200, headers={},
+                        json=Mock(return_value=[{'id': p, 'query': p, 'seq': PROTEIN} for p in json['ids']]))
+        limited = Mock(status_code=429, headers={'Retry-After': '3'})
+        session = Mock()
+        session.post.side_effect = [limited] + [answer(None, json={'ids': ids}) for ids in
+                                                (sorted(proteins)[:50], sorted(proteins)[50:])]
+        with patch('time.sleep') as sleep:
+            result = ProtVEPToAminoacids.fetchEnsemblSequences(proteins, self.cache, session)
+        self.assertEqual(len(result), 60)
+        self.assertEqual(session.post.call_count, 3)
+        self.assertEqual(sleep.call_args.args[0], 3)
+
+    def testOfflineFastaWithEnsemblProtein(self):
+        fasta = os.path.join(self.work.name, 'snapshot.fasta')
+        with open(fasta, 'w') as handle:
+            handle.write('>{}\n{}\n>{}\n{}\n'.format(ACCESSION, PROTEIN, ENSP, PROTEIN))
+        directory = os.path.join(self.work.name, 'offline')
+        ProtVEPToAminoacids.buildMutationReport(self.vep, fasta, directory, expression=self.expression,
+                                                useEnsembl=True)
+        with open(os.path.join(directory, 'mutations.tsv')) as handle:
+            self.assertEqual([row['protein_id'] for row in csv.DictReader(handle, delimiter='\t')],
+                             [ENSP, ACCESSION])

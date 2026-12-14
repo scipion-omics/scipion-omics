@@ -9,3 +9,6 @@
   - Continue repeats the steps of a run whose inputs or parameters were changed (all protocols
     derive from OmicsProtocol). Runs made with earlier versions repeat all their steps the
     first time they are continued.
+  - VEP to amino acids: rows whose VEP cache has no UniParc accession (recent Ensembl
+    transcripts) take their protein from the Ensembl REST API by ENSP (option on by
+    default). Rejection reasons now tell missing_uniparc from ambiguous_uniparc.

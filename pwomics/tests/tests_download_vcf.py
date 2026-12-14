@@ -24,6 +24,7 @@
 import csv
 import gzip
 import os
+import shutil
 import tempfile
 import unittest
 import urllib.error
@@ -228,6 +229,29 @@ def skipUnlessReachable(testCase, url, attempts=2, timeout=20):
     testCase.skipTest('{} is not reachable ({}); the download cannot be tested now.'.format(url, reason))
 
 
+NETWORK_FAILURES = ('Connection refused', 'Connection reset', 'timed out', 'Temporary failure in name resolution')
+
+
+def launchOrSkipIfUnreachable(testCase, protocol):
+    """Launch a download protocol and skip if its server dropped the connection.
+
+    A server can answer the first check and then refuse later requests, so a
+    failed run whose log shows a network error skips instead of failing.
+    """
+    try:
+        testCase.launchProtocol(protocol)
+    except Exception:
+        log = ''
+        for path in protocol.getLogPaths():
+            if os.path.exists(path):
+                with open(path, errors='replace') as handle:
+                    log += handle.read()
+        failure = next((text for text in NETWORK_FAILURES if text in log), None)
+        if failure is None:
+            raise
+        testCase.skipTest('The server stopped answering during the download ({}).'.format(failure))
+
+
 class TestDownloadVCF(BaseTest):
     """Test known-variant VCF downloads from Ensembl, NCBI and EVA."""
 
@@ -338,7 +362,7 @@ class TestDownloadVCF(BaseTest):
             ncbiAssemblies='Latest'
         )
 
-        self.launchProtocol(prot)
+        launchOrSkipIfUnreachable(self, prot)
 
         output = getattr(
             prot,
@@ -417,3 +441,24 @@ class TestSkipUnlessReachable(unittest.TestCase):
             skipUnlessReachable(self, self.URL)  # no skip: the test goes on and reports the problem
         with patch('urllib.request.urlopen', return_value=Mock(__enter__=Mock(), __exit__=Mock())):
             skipUnlessReachable(self, self.URL)
+
+    def _failedLaunch(self, logText):
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory)
+        logPath = os.path.join(directory, 'run.stdout')
+        with open(logPath, 'w') as handle:
+            handle.write(logText)
+        protocol = Mock(getLogPaths=Mock(return_value=[logPath]))
+        testCase = Mock(launchProtocol=Mock(side_effect=Exception('Protocol failed')),
+                        skipTest=Mock(side_effect=unittest.SkipTest('skip')))
+        return testCase, protocol
+
+    def testDroppedConnectionDuringRunSkips(self):
+        testCase, protocol = self._failedLaunch('Cannot access remote directory: <urlopen error [Errno 111] Connection refused>')
+        with self.assertRaises(unittest.SkipTest):
+            launchOrSkipIfUnreachable(testCase, protocol)
+
+    def testOtherRunFailureStillFails(self):
+        testCase, protocol = self._failedLaunch('RuntimeError: unexpected VCF header')
+        with self.assertRaisesRegex(Exception, 'Protocol failed'):
+            launchOrSkipIfUnreachable(testCase, protocol)

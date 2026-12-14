@@ -27,6 +27,7 @@ import os
 import tempfile
 import unittest
 import urllib.error
+import urllib.request
 from unittest.mock import Mock, patch
 
 from Bio import bgzf
@@ -207,6 +208,26 @@ class TestRemoteRequestRetries(unittest.TestCase):
         self.assertEqual(urlopen.call_count, ProtDownloadVCF.HTTP_ATTEMPTS)
 
 
+def skipUnlessReachable(testCase, url, attempts=2, timeout=20):
+    """Skip a download test when its server cannot be reached at all.
+
+    Only a refused or timed-out connection, or a server error, skips: an
+    answering server that lacks the file still lets the test run and fail.
+    """
+    reason = None
+    for _ in range(attempts):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, method='HEAD'), timeout=timeout):
+                return
+        except urllib.error.HTTPError as error:
+            if error.code < 500:
+                return
+            reason = 'HTTP {}'.format(error.code)
+        except (urllib.error.URLError, OSError) as error:
+            reason = getattr(error, 'reason', error)
+    testCase.skipTest('{} is not reachable ({}); the download cannot be tested now.'.format(url, reason))
+
+
 class TestDownloadVCF(BaseTest):
     """Test known-variant VCF downloads from Ensembl, NCBI and EVA."""
 
@@ -307,6 +328,7 @@ class TestDownloadVCF(BaseTest):
         to EVA (this also covers the single-species fallback).
         """
         print("\nKnown variants VCF: multiple NCBI -> EVA fallbacks")
+        skipUnlessReachable(self, ProtDownloadVCF.EVA_BASE_URL)
 
         prot = self.newProtocol(
             ProtDownloadVCF,
@@ -372,3 +394,26 @@ class TestDownloadVCF(BaseTest):
             fileName.endswith(('.vcf', '.vcf.gz')),
             cwd=protocol.getWorkingDir()
         )
+
+
+class TestSkipUnlessReachable(unittest.TestCase):
+    """Only an unreachable server skips a download test."""
+
+    URL = 'https://ftp.example.org/'
+
+    def testRefusedConnectionSkips(self):
+        with patch('urllib.request.urlopen', side_effect=urllib.error.URLError(ConnectionRefusedError(111))), \
+                self.assertRaises(unittest.SkipTest):
+            skipUnlessReachable(self, self.URL)
+
+    def testServerErrorSkips(self):
+        error = urllib.error.HTTPError(self.URL, 503, 'Service Unavailable', {}, None)
+        with patch('urllib.request.urlopen', side_effect=error), self.assertRaises(unittest.SkipTest):
+            skipUnlessReachable(self, self.URL)
+
+    def testAnsweringServerRuns(self):
+        missing = urllib.error.HTTPError(self.URL, 404, 'Not Found', {}, None)
+        with patch('urllib.request.urlopen', side_effect=missing):
+            skipUnlessReachable(self, self.URL)  # no skip: the test goes on and reports the problem
+        with patch('urllib.request.urlopen', return_value=Mock(__enter__=Mock(), __exit__=Mock())):
+            skipUnlessReachable(self, self.URL)

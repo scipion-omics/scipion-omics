@@ -30,14 +30,14 @@ import re
 import shutil
 import tempfile
 
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 from pyworkflow.protocol.params import FileParam, FloatParam, IntParam, PointerParam, StringParam
 
 from pwomics.objects import MutationReport
 from pwomics.utils.utilsRNA import iterVepRows
 
 
-class ProtVEPToAminoacids(EMProtocol):
+class ProtVEPToAminoacids(OmicsProtocol):
     """Convert VEP missense effects to mutant peptides and Cufflinks FPKM.
 
     Reproduces the supplied VEPtoAminoacids.py data flow: retrieve the UniParc

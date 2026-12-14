@@ -35,7 +35,7 @@ from pyworkflow.protocol.params import (
     BooleanParam, EnumParam, FloatParam, IntParam, LEVEL_ADVANCED, PathParam,
     PointerParam, StringParam
 )
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 
 from pwomics.constants import PVACTOOLS_DIC
 from pwomics.objects import MutationReport
@@ -43,7 +43,7 @@ from pwomics.utils.utilsRNA import GATKPreparationMixin, findSetItem
 from .protocol_vep_to_aminoacids import ProtVEPToAminoacids
 
 
-class ProtPVACSeq(GATKPreparationMixin, EMProtocol):
+class ProtPVACSeq(GATKPreparationMixin, OmicsProtocol):
     """
     Generate tumor-specific peptides of every protein-altering mutation with pVACseq.
 

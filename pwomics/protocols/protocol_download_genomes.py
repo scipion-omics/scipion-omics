@@ -37,7 +37,7 @@ import urllib.request
 import zipfile
 
 from pwomics.utils.utilsSpecies import GenomicResourceMixin, COMMON_SPECIES, getProviderSpeciesName, parseCustomSpecies
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 from pyworkflow.protocol.params import BooleanParam, EnumParam, StringParam
 from pwomics import Plugin
 from pwomics.constants import RNASEQ_DIC
@@ -50,7 +50,7 @@ NOT_AVAILABLE = 'not available'
 NOT_CHECKED = 'not checked'
 
 
-class ProtDownloadGenomes(GenomicResourceMixin, EMProtocol):
+class ProtDownloadGenomes(GenomicResourceMixin, OmicsProtocol):
     """
     Download reference genomes and genome annotations from Ensembl or NCBI.
 

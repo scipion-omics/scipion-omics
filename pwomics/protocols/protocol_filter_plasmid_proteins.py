@@ -19,7 +19,7 @@
 
 import os
 
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 from pyworkflow.protocol.params import EnumParam, PointerParam, StringParam
 
 from pwem.objects import SetOfSequences
@@ -31,7 +31,7 @@ from pwomics.utils.utilsProteome import (buildFilterStats, filterFastaByIds, get
                                         iterFastaRecords, readStats, writeStats)
 
 
-class ProtFilterPlasmidProteins(ProteomeInputMixin, EMProtocol):
+class ProtFilterPlasmidProteins(ProteomeInputMixin, OmicsProtocol):
     """Keep only chromosome-encoded proteins of each input proteome.
 
     Plasmid-borne proteins are poor antimicrobial targets: plasmids are

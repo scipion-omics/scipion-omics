@@ -17,9 +17,11 @@ Transcriptomics
   Ensembl VEP caches (local folder/archive or downloaded).
 - **Quality control**: fastp filtering with FastQC reports.
 - **Alignment**: RNA-seq alignment (STAR / HISAT2) and Picard processing.
-- **Expression**: Cufflinks transcript assembly and quantification.
-- **Variants**: GATK HaplotypeCaller and Mutect2, bcftools isec, Ensembl VEP annotation and
-  translation of variants to amino-acid changes and pVACseq neoantigens.
+- **Expression**: Cufflinks transcript assembly and quantification, and Cuffdiff comparison of
+  two samples.
+- **Variants**: GATK preparation of RNA-seq alignments (SplitNCigarReads and base quality
+  recalibration), Mutect2 somatic calling (tumor-only or tumor-normal), bcftools isec,
+  Ensembl VEP annotation, translation of variants to amino-acid changes and pVACseq neoantigens.
 
 Proteomics
 ----------

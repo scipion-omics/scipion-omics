@@ -24,7 +24,7 @@ import shutil
 from collections import Counter
 
 from pwem.objects import SetOfSequences
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 from pyworkflow.protocol.params import BooleanParam, EnumParam, IntParam
 
 from pwomics import Plugin
@@ -43,7 +43,7 @@ TMRS_GFF = 'TMRs.gff3'
 HELIX_CLASSES = ('TM', 'SP+TM')
 
 
-class ProtTopologyFilter(ProteomeInputMixin, EMProtocol):
+class ProtTopologyFilter(ProteomeInputMixin, OmicsProtocol):
     """Predict the membrane topology of every protein and keep the transmembrane ones.
 
     Surface-exposed membrane proteins are accessible to drugs, so the

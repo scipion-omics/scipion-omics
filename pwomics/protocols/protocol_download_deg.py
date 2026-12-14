@@ -25,7 +25,7 @@ import time
 import urllib.request
 import zipfile
 
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 from pyworkflow.protocol.params import BooleanParam, StringParam
 
 from pwomics.objects import Proteome, SetOfProteomes
@@ -83,7 +83,7 @@ def describeDegRecords(records, annotation):
                else proteinId), lines
 
 
-class ProtDownloadDEG(EMProtocol):
+class ProtDownloadDEG(OmicsProtocol):
     """Download the essential protein sequences of the Database of Essential Genes (DEG).
 
     DEG collects the genes found experimentally to be essential for the

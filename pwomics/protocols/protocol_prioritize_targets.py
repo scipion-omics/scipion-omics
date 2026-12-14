@@ -24,7 +24,7 @@ import os
 from collections import Counter
 
 from pwem.objects import SetOfSequences
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 from pyworkflow.object import Float, Integer, String
 from pyworkflow.protocol.params import FloatParam, PointerParam, TextParam
 
@@ -35,7 +35,7 @@ CANDIDATE_COLUMNS = ('rank', 'protein_id', 'preferred_name', 'description', 'go_
                      'map_score', 'total_score', 'priority', 'categories')
 
 
-class ProtPrioritizeTargets(EMProtocol):
+class ProtPrioritizeTargets(OmicsProtocol):
     """Rank annotated proteins as antimicrobial targets from their GO terms and KEGG pathways.
 
     Last step of the antimicrobial target workflow. Each protein scores the

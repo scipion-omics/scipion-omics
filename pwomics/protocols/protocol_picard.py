@@ -29,12 +29,12 @@ import math
 import os
 
 from pyworkflow.protocol.params import BooleanParam, PointerParam
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 
 from pwomics.utils.utilsRNA import GATKPreparationMixin
 
 
-class ProtPicard(GATKPreparationMixin, EMProtocol):
+class ProtPicard(GATKPreparationMixin, OmicsProtocol):
     """
     Process BAM alignments using one or more Picard operations.
 

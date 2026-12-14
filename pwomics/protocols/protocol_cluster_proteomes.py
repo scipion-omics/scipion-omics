@@ -24,7 +24,7 @@ import shlex
 import shutil
 
 from pwem.objects import Sequence, SetOfSequences
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 from pyworkflow.object import Float, Integer, String
 from pyworkflow.protocol.params import FloatParam, IntParam, PointerParam
 
@@ -45,7 +45,7 @@ CLUSTER_COLUMNS = ('clusterId', 'clusterSize', 'numOrganisms', 'kept', 'memberId
                    'proteinId', 'length', 'identity', 'representative', 'description')
 
 
-class ProtClusterProteomes(ProteomeInputMixin, EMProtocol):
+class ProtClusterProteomes(ProteomeInputMixin, OmicsProtocol):
     """Cluster the proteins of several organisms with CD-HIT and keep the conserved families.
 
     A target present in many pathogens can lead to a broad-spectrum drug.

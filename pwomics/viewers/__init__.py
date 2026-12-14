@@ -10,3 +10,4 @@ from .viewer_proteome_filters import ProteomeFilterViewer
 from .viewer_eggnog import EggNOGViewer
 from .viewer_targets import TargetPrioritizationViewer
 from .viewer_proteomes import SetOfProteomesViewer
+from .viewer_vep_cache import VEPCacheViewer

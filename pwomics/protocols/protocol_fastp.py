@@ -29,7 +29,7 @@ import os
 import re
 import shlex
 
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 from pyworkflow.protocol.params import BooleanParam, PointerParam, IntParam
 
 from pwomics import Plugin
@@ -38,7 +38,7 @@ from pwomics.objects import FastqFile
 from pwomics.utils.utilsRNA import FASTQ_HEAD_RECORDS, checkFastqHead, runFastqc
 
 
-class ProtFastpFilter(EMProtocol):
+class ProtFastpFilter(OmicsProtocol):
     """Filter single-end or paired-end FASTQ reads using fastp.
 
     Defaults reproduce the CARVER command: 40 bp minimum length, four

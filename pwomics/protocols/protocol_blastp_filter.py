@@ -22,7 +22,7 @@ import os
 import shlex
 
 from pwem.objects import SetOfSequences
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 from pyworkflow.protocol.params import EnumParam, FloatParam, PointerParam
 
 from pwomics import Plugin
@@ -39,7 +39,7 @@ REFERENCE_DB = 'referenceDB'
 HITS_NAME = 'blastp.tsv'
 
 
-class ProtBlastpFilter(ProteomeInputMixin, EMProtocol):
+class ProtBlastpFilter(ProteomeInputMixin, OmicsProtocol):
     """Search every proteome against a reference set with BLASTP and filter by homology.
 
     The antimicrobial target workflow uses it twice:

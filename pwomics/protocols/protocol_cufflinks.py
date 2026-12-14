@@ -31,14 +31,14 @@ import re
 import shutil
 import tempfile
 
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 from pyworkflow.protocol.params import EnumParam, FileParam, PointerParam, StringParam
 
 from pwomics.objects import RNASeqExpression
 from pwomics.utils.utilsRNA import GATKPreparationMixin
 
 
-class ProtCufflinks(GATKPreparationMixin, EMProtocol):
+class ProtCufflinks(GATKPreparationMixin, OmicsProtocol):
     """Assemble transcripts with Cufflinks or compare them with Cuffdiff.
 
     Cufflinks uses guided assembly (-g). Cuffdiff accepts one coordinate-sorted

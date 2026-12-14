@@ -33,12 +33,12 @@ from pyworkflow.protocol.params import (
     PointerParam,
     StringParam
 )
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 
 from pwomics.utils.utilsRNA import GATKPreparationMixin, findSetItem
 
 
-class ProtGATK(GATKPreparationMixin, EMProtocol):
+class ProtGATK(GATKPreparationMixin, OmicsProtocol):
     """
     Process RNA-seq BAM alignments using GATK.
 

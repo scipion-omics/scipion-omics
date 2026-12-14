@@ -30,7 +30,7 @@ from collections import Counter
 from contextlib import contextmanager
 
 from pwem.objects import Sequence, SetOfSequences
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 from pyworkflow.object import Boolean, Float, String
 from pyworkflow.protocol.params import (BooleanParam, EnumParam, PathParam, PointerParam,
                                         StringParam)
@@ -87,7 +87,7 @@ def summariseAnnotations(annotations, total):
         cogCategories=dict(sorted(cogs.items())))
 
 
-class ProtEggNOGMapper(ProteomeInputMixin, EMProtocol):
+class ProtEggNOGMapper(ProteomeInputMixin, OmicsProtocol):
     """Annotate protein sequences with eggNOG-mapper: GO terms, KEGG and COG categories.
 
     Every protein is searched with DIAMOND against the eggNOG database and

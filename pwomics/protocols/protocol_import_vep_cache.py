@@ -29,14 +29,14 @@ import re
 import shutil
 import tempfile
 
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 from pyworkflow.protocol.params import EnumParam, IntParam, PathParam, StringParam
 
 from pwomics.protocols.protocol_download_vep_cache import CACHE_TYPE_CHOICES, VEP_RELEASE, VEPCacheDestinationMixin
 from pwomics.utils import utilsVEPCache as vepCache
 
 
-class ProtImportVEPCache(VEPCacheDestinationMixin, EMProtocol):
+class ProtImportVEPCache(VEPCacheDestinationMixin, OmicsProtocol):
     """Register an Ensembl VEP cache you already have.
 
     From a folder: give the cache root (the VEP --dir_cache), a species

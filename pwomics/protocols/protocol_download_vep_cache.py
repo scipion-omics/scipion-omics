@@ -32,7 +32,7 @@ import re
 import shutil
 import urllib.error
 
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 from pyworkflow.object import Integer, String
 from pyworkflow.protocol.params import BooleanParam, EnumParam, IntParam, PathParam, StringParam
 
@@ -129,7 +129,7 @@ class VEPCacheDestinationMixin:
         return lines
 
 
-class ProtDownloadVEPCache(VEPCacheDestinationMixin, EMProtocol):
+class ProtDownloadVEPCache(VEPCacheDestinationMixin, OmicsProtocol):
     """Download an Ensembl VEP indexed cache for offline annotation.
 
     The archive <species>[_refseq|_merged]_vep_<release>_<assembly>.tar.gz
@@ -156,7 +156,7 @@ class ProtDownloadVEPCache(VEPCacheDestinationMixin, EMProtocol):
     PROGRESS_BYTES = 1 << 30
 
     def __init__(self, **kwargs):
-        EMProtocol.__init__(self, **kwargs)
+        super().__init__(**kwargs)
         # Decided by resolveStep and kept in the project database for the later steps.
         self.resolvedAssembly = String()
         self.archiveUrl = String()

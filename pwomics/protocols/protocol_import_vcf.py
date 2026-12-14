@@ -34,7 +34,7 @@ import zlib
 
 from pyworkflow.utils.path import copyFile
 from pyworkflow.protocol import params
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 
 from pwomics import Plugin
 from pwomics.constants import RNASEQ_DIC
@@ -42,7 +42,7 @@ from pwomics.objects import VCFFile, SetOfVCFFiles
 from pwomics.utils.utilsRNA import GATKPreparationMixin
 
 
-class ProtImportVCF(EMProtocol):
+class ProtImportVCF(OmicsProtocol):
     """Import local plain or BGZF VCFs as a SetOfVCFFiles.
 
     Files are copied into the project with an imported or locally generated

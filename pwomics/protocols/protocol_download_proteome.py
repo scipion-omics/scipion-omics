@@ -28,7 +28,7 @@ import zipfile
 from pathlib import PurePosixPath
 
 from pwem.objects import SetOfSequences
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 from pyworkflow.protocol.params import BooleanParam, EnumParam, StringParam
 
 from pwomics import Plugin
@@ -37,7 +37,7 @@ from pwomics.objects import Proteome, SetOfProteomes
 from pwomics.utils.utilsSpecies import GenomicResourceMixin, getCommonSpecies, parseCustomSpecies
 
 
-class ProtDownloadProteome(GenomicResourceMixin, EMProtocol):
+class ProtDownloadProteome(GenomicResourceMixin, OmicsProtocol):
     """Download complete annotated NCBI assembly proteomes and GFF3 files.
 
     Select one or more organisms using the common-species wizard or scientific

@@ -33,14 +33,14 @@ import re
 from pyworkflow.protocol.params import (
     BooleanParam, EnumParam, PointerParam, StringParam
 )
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 
 from pwomics.utils.utilsRNA import GATKPreparationMixin, findSetItem
 from pwomics.objects import VCFFile
 from .protocol_cufflinks import ProtCufflinks
 
 
-class ProtGATKMutect2(GATKPreparationMixin, EMProtocol):
+class ProtGATKMutect2(GATKPreparationMixin, OmicsProtocol):
     """
     Call candidate somatic SNVs and indels using GATK Mutect2.
 

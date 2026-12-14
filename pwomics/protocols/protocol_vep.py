@@ -29,14 +29,14 @@ import re
 import shutil
 import tempfile
 
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 from pyworkflow.protocol.params import BooleanParam, EnumParam, IntParam, PathParam, PointerParam, StringParam
 
 from pwomics.objects import VariantAnnotation
 from pwomics.utils.utilsRNA import GATKPreparationMixin, iterVepRows
 
 
-class ProtVEP(GATKPreparationMixin, EMProtocol):
+class ProtVEP(GATKPreparationMixin, OmicsProtocol):
     """Annotate a VCF offline with Ensembl VEP and select missense effects.
 
     Implements the reference VEP command with cache, UniProt, protein,

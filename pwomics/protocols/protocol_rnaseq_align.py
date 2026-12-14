@@ -34,7 +34,7 @@ import shutil
 from pyworkflow.protocol.params import (
     BooleanParam, EnumParam, IntParam, PathParam, PointerParam, StringParam
 )
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 
 from pwomics import Plugin
 from pwomics.constants import RNASEQ_DIC
@@ -42,7 +42,7 @@ from pwomics.objects import AlignmentFile
 from pwomics.utils.utilsRNA import GATKPreparationMixin, findSetItem
 
 
-class ProtRNASeqAlignment(EMProtocol):
+class ProtRNASeqAlignment(OmicsProtocol):
     """
     Align RNA-seq reads against a reference genome using STAR or HISAT2.
 

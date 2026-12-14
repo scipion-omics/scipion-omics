@@ -27,14 +27,14 @@ import os
 import shutil
 import tempfile
 
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 from pyworkflow.protocol.params import EnumParam, PointerParam
 from pwomics.objects import VCFFile
 
 from pwomics.utils.utilsRNA import GATKPreparationMixin
 
 
-class ProtBCFToolsIsec(GATKPreparationMixin, EMProtocol):
+class ProtBCFToolsIsec(GATKPreparationMixin, OmicsProtocol):
     """Compare two VCFs by position and identical REF/ALT alleles.
 
     The default output reproduces the reference script's ``0003.vcf``:

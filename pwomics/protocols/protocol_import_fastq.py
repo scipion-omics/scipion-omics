@@ -26,13 +26,13 @@
 
 import os
 
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 from pyworkflow.protocol.params import BooleanParam, FileParam, StringParam
 from pwomics.objects import FastqFile
 from pwomics.utils.utilsRNA import checkFastqHead, countFastqRecords, readFastqcStats, runFastqc
 
 
-class ProtImportFastq(EMProtocol):
+class ProtImportFastq(OmicsProtocol):
     """Import single-end or paired-end FASTQ files as a FastqFile.
 
     Original files are referenced by absolute path and are not modified. Inputs

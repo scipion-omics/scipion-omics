@@ -34,7 +34,7 @@ import tempfile
 import zlib
 
 from pyworkflow.protocol import params
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 
 from pwomics import Plugin
 from pwomics.constants import RNASEQ_DIC
@@ -43,7 +43,7 @@ from pwomics.utils.utilsRNA import GATKPreparationMixin
 from .protocol_download_genomes import ProtDownloadGenomes
 
 
-class ProtImportGenomes(EMProtocol):
+class ProtImportGenomes(OmicsProtocol):
     """Import local FASTA and optional GTF references into a SetOfGenomes.
 
     Inputs are copied or decompressed into the project, validated, and indexed

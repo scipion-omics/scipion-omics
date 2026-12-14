@@ -376,3 +376,33 @@ class TestVEPWithCacheObject(unittest.TestCase):
         self.assertIn('VCF and VEP assemblies differ.', errors)
         self.protocol.inputCache.set(None)
         self.assertEqual(self.protocol._validate(), ['Select a VEP cache.'])
+
+
+class TestVEPCacheViewer(unittest.TestCase):
+    """Rows shown by the VEP cache viewer."""
+
+    def setUp(self):
+        self.work = tempfile.TemporaryDirectory(prefix='test_vep_cache_viewer_')
+        self.addCleanup(self.work.cleanup)
+
+    def testRows(self):
+        from pwomics.viewers.viewer_vep_cache import VEP_RELEASE, VEPCacheViewer, cacheRows, regionRows
+        directory = writeCache(self.work.name, version='{}_GRCm39'.format(VEP_RELEASE - 1))
+        os.makedirs(os.path.join(directory, '2'))
+        for name in ('2-1000000.gz', '2-2000000.gz', 'notes.txt'):
+            with open(os.path.join(directory, '2', name), 'wb') as handle:
+                handle.write(b'fixture')
+        os.makedirs(os.path.join(directory, 'empty'))
+        self.assertEqual(regionRows(directory), [('2', 2), ('1', 1)])
+
+        cache = VEPCache(cacheRoot=self.work.name, species='mus_musculus', scientificName='Mus musculus',
+                         assembly='GRCm39', cacheVersion=VEP_RELEASE - 1, cacheType='ensembl',
+                         source='Imported', regions=2, files=3, cacheInfo='{"sift": "b"}')
+        rows = dict(cacheRows(cache))
+        self.assertEqual(rows['info.txt'], 'present')
+        self.assertIn('different from the installed VEP', rows['Compatibility'])
+        self.assertEqual(rows['Published checksum (BSD sum, KiB)'], 'none published')
+        self.assertEqual(rows['info.txt: sift'], 'b')
+        self.assertIn('--dir_cache', rows['VEP arguments'])
+        self.assertNotIn('URL', rows)
+        self.assertEqual(set(VEPCacheViewer._targets), {ProtDownloadVEPCache, ProtImportVEPCache})

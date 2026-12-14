@@ -38,7 +38,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlparse
 
-from pwem.protocols import EMProtocol
+from pwomics.protocols.protocol_base import OmicsProtocol
 from pyworkflow.protocol.params import (
     BooleanParam,
     EnumParam,
@@ -52,7 +52,7 @@ from pwomics.utils.utilsRNA import GATKPreparationMixin
 from pwomics.utils.utilsSpecies import GenomicResourceMixin, COMMON_SPECIES, getProviderSpeciesName, parseCustomSpecies
 
 
-class ProtDownloadVCF(GenomicResourceMixin, EMProtocol):
+class ProtDownloadVCF(GenomicResourceMixin, OmicsProtocol):
     """Download indexed known-variant VCFs from Ensembl, NCBI or EVA.
 
     Species, assembly and release are selected explicitly or resolved using

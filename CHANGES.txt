@@ -6,3 +6,6 @@
   - Antimicrobial target workflow: download proteome and DEG, plasmid, membrane topology
     (TMbed / DeepTMHMM), BLASTP and CD-HIT conservation filters, eggNOG-mapper annotation
     and target prioritisation, with the Proteome and SetOfProteomes objects.
+  - Continue repeats the steps of a run whose inputs or parameters were changed (all protocols
+    derive from OmicsProtocol). Runs made with earlier versions repeat all their steps the
+    first time they are continued.

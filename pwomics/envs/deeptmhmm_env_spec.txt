@@ -1,0 +1,17 @@
+# pip requirements of the DeepTMHMM environment (pwomics Plugin.addDeepTMHMMPackage).
+# Only needed for the licensed local DeepTMHMM package (see DEEPTMHMM_PREDICTOR): TMbed,
+# the default engine, lives in its own environment and needs no licence. Taken from the
+# DeepTMHMM requirements used by the Antimicrobial Target Workflow,
+# without the CUDA wheels that torch pulls in by itself.
+torch
+fair-esm==0.4.0
+biopython==1.79
+numpy==1.26.4
+h5py
+matplotlib
+pandas
+PeptideBuilder==1.1.0
+psutil
+tqdm
+XlsxWriter
+pybiolib

@@ -1,0 +1,8 @@
+{
+	"datasets": ["genomics"],
+	"skippable": {
+		"gpu": [],
+		"dependencies": [],
+		"others": []
+	}
+}

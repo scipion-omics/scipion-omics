@@ -33,6 +33,7 @@ import shutil
 import urllib.error
 
 from pwem.protocols import EMProtocol
+from pyworkflow.object import Integer, String
 from pyworkflow.protocol.params import BooleanParam, EnumParam, IntParam, PathParam, StringParam
 
 from pwomics.constants import VEP_DIC
@@ -80,6 +81,15 @@ class VEPCacheDestinationMixin:
                 errors.append('Select the shared cache directory.')
             elif os.path.exists(root) and not os.path.isdir(root):
                 errors.append('The shared cache path is not a directory: {}'.format(root))
+
+    @staticmethod
+    def _insideRoot(root, *parts):
+        """Join parts below root and refuse any result that escapes it."""
+        root = os.path.realpath(root)
+        path = os.path.realpath(os.path.join(root, *parts))
+        if os.path.commonpath([root, path]) != root:
+            raise RuntimeError('Path outside the VEP cache directory: {}'.format(path))
+        return path
 
     @staticmethod
     def _checkFreeSpace(root, required):
@@ -145,6 +155,14 @@ class ProtDownloadVEPCache(VEPCacheDestinationMixin, EMProtocol):
     SPECIES_CUSTOM = len(COMMON_NAMES)
     PROGRESS_BYTES = 1 << 30
 
+    def __init__(self, **kwargs):
+        EMProtocol.__init__(self, **kwargs)
+        # Decided by resolveStep and kept in the project database for the later steps.
+        self.resolvedAssembly = String()
+        self.archiveUrl = String()
+        self.archiveChecksum = Integer()
+        self.archiveBlocks = Integer()
+
     def _defineParams(self, form):
         form.addSection(label='Cache')
         form.addParam('speciesSelection', EnumParam, choices=self.COMMON_NAMES + ['Other species'],
@@ -185,13 +203,6 @@ class ProtDownloadVEPCache(VEPCacheDestinationMixin, EMProtocol):
 
     def _getCacheType(self):
         return vepCache.CACHE_TYPES[self.cacheType.get()]
-
-    def _getRequestFile(self):
-        return self._getExtraPath('cache_request.json')
-
-    def _readRequest(self):
-        with open(self._getRequestFile()) as handle:
-            return json.load(handle)
 
     def _validate(self):
         errors = []
@@ -248,14 +259,15 @@ class ProtDownloadVEPCache(VEPCacheDestinationMixin, EMProtocol):
                 raise RuntimeError('Several assemblies are available ({}); select one.'.format(
                     ', '.join(sorted(available))))
             assembly = next(iter(available))
+        if not re.fullmatch(vepCache.ASSEMBLY_PATTERN, assembly):
+            raise RuntimeError('Invalid assembly name from Ensembl: {}'.format(assembly))
         name, (checksum, blocks) = available[assembly]
-        request = {'species': species, 'cacheType': cacheType, 'release': release, 'assembly': assembly,
-                   'archive': name, 'url': baseUrl + ProtDownloadVCF._validateUrlComponent(name, 'archive'),
-                   'checksum': checksum, 'blocks': blocks, 'root': self._getDestinationRoot()}
-        os.makedirs(self._getExtraPath(), exist_ok=True)
-        with open(self._getRequestFile(), 'w') as handle:
-            json.dump(request, handle, indent=2)
-        self.info('Selected {}{}.'.format(request['url'], ' ({} KiB)'.format(blocks) if blocks else ''))
+        self.resolvedAssembly.set(assembly)
+        self.archiveUrl.set(baseUrl + ProtDownloadVCF._validateUrlComponent(name, 'archive'))
+        self.archiveChecksum.set(checksum)
+        self.archiveBlocks.set(blocks)
+        self._store(self.resolvedAssembly, self.archiveUrl, self.archiveChecksum, self.archiveBlocks)
+        self.info('Selected {}{}.'.format(self.archiveUrl.get(), ' ({} KiB)'.format(blocks) if blocks else ''))
 
     @staticmethod
     def _matchArchives(archives, species, cacheType, release):
@@ -268,60 +280,76 @@ class ProtDownloadVEPCache(VEPCacheDestinationMixin, EMProtocol):
                 available[parsed['assembly']] = (name, checksum)
         return available
 
-    def _getCacheDirectory(self, request):
-        return os.path.join(request['root'], vepCache.getSpeciesDirName(request['species'], request['cacheType']),
-                            '{}_{}'.format(request['release'], request['assembly']))
+    def _getAssembly(self):
+        assembly = self.resolvedAssembly.get() or ''
+        if not re.fullmatch(vepCache.ASSEMBLY_PATTERN, assembly):
+            raise RuntimeError('No valid assembly was resolved for this cache: {}'.format(assembly))
+        return assembly
 
-    def _getArchivePath(self, request):
-        return os.path.join(request['root'], '.vep_downloads', request['archive'])
+    def _getChecksum(self):
+        """(checksum, blocks) published by Ensembl, or None when the archive has none."""
+        if self.archiveChecksum.get() is None:
+            return None
+        return self.archiveChecksum.get(), self.archiveBlocks.get()
 
-    def _isReusable(self, request):
+    def _getVersionDirName(self):
+        return '{}_{}'.format(int(self.release.get()), self._getAssembly())
+
+    def _getCacheDirectory(self):
+        return self._insideRoot(self._getDestinationRoot(),
+                                vepCache.getSpeciesDirName(self._getSpecies(), self._getCacheType()),
+                                self._getVersionDirName())
+
+    def _getArchivePath(self):
+        name = vepCache.getArchiveName(self._getSpecies(), int(self.release.get()), self._getAssembly(),
+                                       self._getCacheType())
+        return self._insideRoot(self._getDestinationRoot(), '.vep_downloads', name)
+
+    def _isReusable(self):
         if self.overwrite.get():
             return False
-        directory = self._getCacheDirectory(request)
+        directory = self._getCacheDirectory()
         return os.path.isdir(directory) and not vepCache.validateCacheDirectory(directory)[1]
 
     def downloadStep(self):
-        request = self._readRequest()
-        if self._isReusable(request):
-            self.info('Reusing existing cache: {}'.format(self._getCacheDirectory(request)))
+        if self._isReusable():
+            self.info('Reusing existing cache: {}'.format(self._getCacheDirectory()))
             return
-        archive = self._getArchivePath(request)
+        archive = self._getArchivePath()
         os.makedirs(os.path.dirname(archive), exist_ok=True)
-        expected = (request['checksum'], request['blocks'])
-        verified = request['checksum'] is not None
+        expected = self._getChecksum()
+        verified = expected is not None
         if os.path.isfile(archive) and (not verified or vepCache.bsdSum(archive) == expected):
             # An archive only gets its final name once the whole download is in.
             self.info('{} archive already present: {}'.format('Verified' if verified else 'Complete', archive))
             return
         # Archive plus unpacked cache must fit (the unpacked cache is about the archive size).
         # Without a CHECKSUMS entry the size is unknown until the server answers.
-        if request['blocks']:
-            self._checkFreeSpace(request['root'], 2.1 * request['blocks'] * 1024)
+        if self.archiveBlocks.get():
+            self._checkFreeSpace(self._getDestinationRoot(), 2.1 * self.archiveBlocks.get() * 1024)
         with open(archive + '.lock', 'w') as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError:
                 raise RuntimeError('Another process is downloading {}.'.format(archive))
-            self._downloadResumable(request['url'], archive + '.part')
+            self._downloadResumable(self.archiveUrl.get(), archive + '.part')
             checksum = vepCache.bsdSum(archive + '.part') if verified else None
             if verified and checksum != expected:
                 os.remove(archive + '.part')
                 raise RuntimeError('Checksum mismatch for {}: got {} {}, expected {} {}.'.format(
-                    request['archive'], checksum[0], checksum[1], expected[0], expected[1]))
+                    os.path.basename(archive), checksum[0], checksum[1], expected[0], expected[1]))
             os.replace(archive + '.part', archive)
         os.remove(archive + '.lock')
         self.info('Downloaded {}{}.'.format('and verified ' if verified else '', archive))
 
     def extractStep(self):
-        request = self._readRequest()
-        if self._isReusable(request):
+        if self._isReusable():
             return
-        archive = self._getArchivePath(request)
-        speciesDir = vepCache.getSpeciesDirName(request['species'], request['cacheType'])
+        archive = self._getArchivePath()
+        speciesDir = vepCache.getSpeciesDirName(self._getSpecies(), self._getCacheType())
         self.info('Unpacking {}.'.format(archive))
-        vepCache.extractCacheArchive(archive, request['root'],
-                                     expected=(speciesDir, '{}_{}'.format(request['release'], request['assembly'])),
+        vepCache.extractCacheArchive(archive, self._getDestinationRoot(),
+                                     expected=(speciesDir, self._getVersionDirName()),
                                      overwrite=self.overwrite.get(), log=self.info)
         if not self.keepArchive.get():
             os.remove(archive)
@@ -330,12 +358,11 @@ class ProtDownloadVEPCache(VEPCacheDestinationMixin, EMProtocol):
                 os.rmdir(downloads)
 
     def createOutputStep(self):
-        request = self._readRequest()
-        checksum = '{} {}'.format(request['checksum'], request['blocks']) \
-            if request['checksum'] is not None else None
-        self._cacheOutput(self._getCacheDirectory(request),
+        published = self._getChecksum()
+        checksum = '{} {}'.format(*published) if published else None
+        self._cacheOutput(self._getCacheDirectory(),
                           source='Downloaded from Ensembl' + ('' if checksum else ' (no published checksum)'),
-                          url=request['url'], checksum=checksum)
+                          url=self.archiveUrl.get(), checksum=checksum)
 
     # ---------------------------------------------------------------------
     # HTTP

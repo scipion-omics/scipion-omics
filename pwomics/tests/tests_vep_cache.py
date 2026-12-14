@@ -288,6 +288,11 @@ class TestDownloadVEPCache(unittest.TestCase):
         self.assertEqual(len(self.protocol._validate()), 2)
         self.protocol.release.set(115)
         self.assertEqual(len(self.protocol._warnings()), 1)
+        root = os.path.join(self.work.name, 'root')
+        self.assertEqual(ProtDownloadVEPCache._insideRoot(root, 'mus_musculus', '116_GRCm39'),
+                         os.path.join(os.path.realpath(root), 'mus_musculus', '116_GRCm39'))
+        with self.assertRaisesRegex(RuntimeError, 'outside the VEP cache directory'):
+            ProtDownloadVEPCache._insideRoot(root, '..', 'etc')
 
 
 class TestImportVEPCache(unittest.TestCase):

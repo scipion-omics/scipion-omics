@@ -12,3 +12,8 @@
   - VEP to amino acids: rows whose VEP cache has no UniParc accession (recent Ensembl
     transcripts) take their protein from the Ensembl REST API by ENSP (option on by
     default). Rejection reasons now tell missing_uniparc from ambiguous_uniparc.
+  - VEP to amino acids: new "Expression level" option. Isoform (default) keeps the first
+    isoform FPKM of each symbol, as the reference pipeline does; Gene adds every row of a
+    symbol, reading genes.fpkm_tracking when the input provides it. A guided Cufflinks
+    assembly (-g) leaves most assembled isoforms at zero, so with the isoform level a
+    minimum FPKM above zero discards candidates of expressed genes.

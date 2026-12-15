@@ -124,6 +124,101 @@ class TestVEPToAminoacids(unittest.TestCase):
         self.assertEqual(rows[0]['FPKM'], '2.5')
         self.assertEqual(candidates[0]['FPKM'], '2.5')
 
+    def testGeneLevelAddsEveryIsoformOfTheSymbol(self):
+        with open(self.expression, 'a') as handle:
+            handle.write('T2\tGene1\t100\nT3\tOtherGene\t7\n')
+        rows, _, candidates = self._run(aggregateSymbols=True)
+        self.assertEqual(rows[0]['FPKM'], '102.5')
+        self.assertEqual(candidates[0]['FPKM'], '102.5')
+
+    def testGeneLevelKeepsUnmatchedSymbolAtZero(self):
+        self._writeRows([('v1', 'T1', '20', 'Y/A', ACCESSION, 'UnknownGene')])
+        rows, rejected, _ = self._run(aggregateSymbols=True)
+        self.assertFalse(rejected)
+        self.assertEqual(rows[0]['FPKM'], '0.0')
+
+    def testGeneLevelKeepsExpressedGeneWhoseFirstIsoformIsZero(self):
+        """A guided assembly leaves most isoforms at zero; the gene is expressed."""
+        with open(self.expression, 'w') as handle:
+            handle.write('tracking_id\tgene_short_name\tFPKM\nT1\tGene1\t0\nT2\tGene1\t40\n')
+        rows, rejected, candidates = self._run(minimumFPKM=1)
+        self.assertFalse(candidates)
+        self.assertEqual(rejected[0]['reason'], 'below_expression_threshold')
+        rows, rejected, candidates = self._run(minimumFPKM=1, aggregateSymbols=True)
+        self.assertFalse(rejected)
+        self.assertEqual(rows[0]['FPKM'], '40.0')
+
+    def testGeneLevelAddsTheSelectedCuffdiffConditionOnly(self):
+        with open(self.expression, 'w') as handle:
+            handle.write('tracking_id\tgene_short_name\ttumor_FPKM\tnormal_FPKM\n'
+                         'T1\tGene1\t4\t1\nT2\tGene1\t6\t2\n')
+        rows, _, _ = self._run(expressionColumn='tumor_FPKM', aggregateSymbols=True)
+        self.assertEqual(rows[0]['FPKM'], '10.0')
+        rows, _, _ = self._run(expressionColumn='normal_FPKM', aggregateSymbols=True)
+        self.assertEqual(rows[0]['FPKM'], '3.0')
+
+    def testGeneLevelIgnoresRowsWithoutSymbol(self):
+        with open(self.expression, 'a') as handle:
+            handle.write('T2\t-\t100\nT3\t\t100\n')
+        self.assertEqual(ProtVEPToAminoacids.readSymbolExpression(self.expression, aggregate=True),
+                         {'Gene1': 2.5})
+
+    def testGeneLevelReadsGenesFileWhenTheInputProvidesIt(self):
+        genes = os.path.join(self.work.name, 'genes.fpkm_tracking')
+        with open(genes, 'w') as handle:
+            handle.write('tracking_id\tgene_short_name\tFPKM\nG1\tGene1\t55\n')
+        protocol = ProtVEPToAminoacids(workingDir=self.work.name)
+        protocol.inputExpression.set(RNASeqExpression(filename=self.expression, genesFile=genes))
+        self.assertEqual(protocol._getExpressionFile(), self.expression)
+        protocol.expressionLevel.set(ProtVEPToAminoacids.LEVEL_GENE)
+        self.assertEqual(protocol._getExpressionFile(), genes)
+        self.assertTrue(protocol._isGeneLevel())
+
+    def testGeneLevelFallsBackToTheIsoformTable(self):
+        protocol = ProtVEPToAminoacids(workingDir=self.work.name)
+        missing = os.path.join(self.work.name, 'absent.fpkm_tracking')
+        protocol.inputExpression.set(RNASeqExpression(filename=self.expression, genesFile=missing))
+        protocol.expressionLevel.set(ProtVEPToAminoacids.LEVEL_GENE)
+        self.assertEqual(protocol._getExpressionFile(), self.expression)
+        protocol.inputExpression.set(None)
+        self.assertEqual(protocol._getExpressionFile(), '')
+
+    def testIsoformLevelIsTheDefaultAndRecordedInTheOutput(self):
+        protocol = ProtVEPToAminoacids(workingDir=os.path.join(self.work.name, 'level'))
+        protocol.inputAnnotations.set(VariantAnnotation(filename=self.vep))
+        protocol.inputExpression.set(RNASeqExpression(filename=self.expression))
+        protocol.proteinFasta.set(self.fasta)
+        self.assertEqual(protocol.expressionLevel.get(), ProtVEPToAminoacids.LEVEL_ISOFORM)
+        self.assertFalse(protocol._isGeneLevel())
+        self.assertEqual(protocol._validate(), [])
+        protocol.convertStep()
+        outputs = {}
+        with patch.object(protocol, '_defineOutputs', side_effect=lambda **kw: outputs.update(kw)), \
+                patch.object(protocol, '_defineSourceRelation'):
+            protocol.createOutputStep()
+        self.assertEqual(outputs['outputMutations'].getExpressionLevel(), 'Isoform (reference pipeline)')
+        self.assertTrue(any('Expression level: Isoform' in line for line in protocol._summary()))
+
+    def testGeneLevelRunThroughTheProtocol(self):
+        with open(self.expression, 'w') as handle:
+            handle.write('tracking_id\tgene_short_name\tFPKM\nT1\tGene1\t0\nT2\tGene1\t40\n')
+        protocol = ProtVEPToAminoacids(workingDir=os.path.join(self.work.name, 'gene'))
+        protocol.inputAnnotations.set(VariantAnnotation(filename=self.vep))
+        protocol.inputExpression.set(RNASeqExpression(filename=self.expression))
+        protocol.proteinFasta.set(self.fasta)
+        protocol.expressionLevel.set(ProtVEPToAminoacids.LEVEL_GENE)
+        protocol.minimumFPKM.set(1)
+        protocol.convertStep()
+        outputs = {}
+        with patch.object(protocol, '_defineOutputs', side_effect=lambda **kw: outputs.update(kw)), \
+                patch.object(protocol, '_defineSourceRelation'):
+            protocol.createOutputStep()
+        report = outputs['outputMutations']
+        self.assertEqual(report.getExpressionLevel(), 'Gene')
+        with open(report.getFileName()) as handle:
+            self.assertEqual([row['FPKM'] for row in csv.DictReader(handle)], ['40.0'])
+        self.assertTrue(any('Expression level: Gene' in line for line in protocol._summary()))
+
     def testSymbolJoinRatherThanTranscriptJoin(self):
         self._writeRows([('v1', 'different_transcript', '20', 'Y/A', ACCESSION, 'Gene1')])
         rows, _, _ = self._run()

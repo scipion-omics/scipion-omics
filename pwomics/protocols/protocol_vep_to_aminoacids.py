@@ -31,7 +31,8 @@ import shutil
 import tempfile
 
 from pwomics.protocols.protocol_base import OmicsProtocol
-from pyworkflow.protocol.params import BooleanParam, FileParam, FloatParam, IntParam, PointerParam, StringParam
+from pyworkflow.protocol.params import (BooleanParam, EnumParam, FileParam, FloatParam, IntParam,
+                                        PointerParam, StringParam)
 
 from pwomics.objects import MutationReport
 from pwomics.utils.utilsRNA import iterVepRows
@@ -48,6 +49,16 @@ class ProtVEPToAminoacids(OmicsProtocol):
     isoform FPKM associated with a symbol, not a sum of gene isoforms. Select
     an explicit condition FPKM column for Cuffdiff; plain FPKM is automatic
     for a single-sample Cufflinks table. No additional quantifier is needed.
+
+    expressionLevel selects what that FPKM measures. Isoform (default) keeps
+    the reference behaviour above. Gene reads genes.fpkm_tracking when the
+    input provides it, otherwise the isoform table, and adds the FPKM of every
+    row sharing a symbol, which is the gene-level FPKM. A guided Cufflinks
+    assembly (-g) splits a gene across many assembled isoforms, most of them
+    zero, so the first isoform of a symbol is usually zero even when the gene
+    is expressed; the isoform level therefore reports almost no expression for
+    such a table. Gene level matters when minimumFPKM is above zero, which
+    would otherwise discard candidates of expressed genes.
 
     The requested default is exactly 25 amino acids: 12 reference residues,
     the mutant residue at position 13, and 12 reference residues. peptideLength
@@ -93,6 +104,9 @@ class ProtVEPToAminoacids(OmicsProtocol):
 
     _label = 'VEP mutations / amino-acid windows'
 
+    LEVEL_ISOFORM, LEVEL_GENE = 0, 1
+    EXPRESSION_LEVELS = ['Isoform (reference pipeline)', 'Gene']
+
     def _defineParams(self, form):
         form.addSection(label='Input')
         form.addParam('inputAnnotations', PointerParam, pointerClass='VariantAnnotation', label='VEP annotations:')
@@ -110,6 +124,13 @@ class ProtVEPToAminoacids(OmicsProtocol):
                            '(<first label>_FPKM, e.g. tumor_FPKM) for Cuffdiff, as the reference '
                            'pipeline uses the expression of the analysed sample. Type another '
                            'column, e.g. normal_FPKM, to use the second condition.')
+        form.addParam('expressionLevel', EnumParam, choices=self.EXPRESSION_LEVELS, default=self.LEVEL_ISOFORM,
+                      label='Expression level:',
+                      help='Isoform keeps the first isoform FPKM of each symbol, as the reference '
+                           'pipeline does. Gene adds every row of a symbol, reading '
+                           'genes.fpkm_tracking when available. A guided Cufflinks assembly leaves '
+                           'most assembled isoforms at zero, so the isoform level reports almost no '
+                           'expression for it; use Gene with a minimum FPKM above zero.')
         form.addSection(label='Peptide selection')
         form.addParam('peptideLength', IntParam, default=25, label='Peptide length (aa):',
                       help='Odd length; 25 gives 12 residues on each side of the mutation.')
@@ -153,7 +174,8 @@ class ProtVEPToAminoacids(OmicsProtocol):
             raise RuntimeError('; '.join(errors))
         with tempfile.TemporaryDirectory(prefix='peptides_', dir=self._getExtraPath()) as work:
             self.buildMutationReport(self.inputAnnotations.get().getFileName(), self.proteinFasta.get(), work,
-                expression=self.inputExpression.get().getFileName(), expressionColumn=self._getExpressionColumn(),
+                expression=self._getExpressionFile(), expressionColumn=self._getExpressionColumn(),
+                aggregateSymbols=self._isGeneLevel(),
                 minimumFPKM=self.minimumFPKM.get(), peptideLength=self.peptideLength.get(),
                 cacheDirectory=self._getExtraPath('uniparc_cache'), useEnsembl=self.ensemblFallback.get())
             destination = self._getExtraPath('mutations')
@@ -170,7 +192,8 @@ class ProtVEPToAminoacids(OmicsProtocol):
             scientificName=obj.getScientificName(), assembly=obj.getAssembly(),
             peptideLength=self.peptideLength.get(), flankSize=self.peptideLength.get() // 2,
             proteinFasta=self._getExtraPath('mutations', 'reference_sequences.fasta'),
-            expressionColumn=self._getExpressionColumn(), minimumFPKM=self.minimumFPKM.get())
+            expressionColumn=self._getExpressionColumn(), minimumFPKM=self.minimumFPKM.get(),
+            expressionLevel=self.EXPRESSION_LEVELS[self.expressionLevel.get()])
         self._defineOutputs(outputMutations=output)
         self._defineSourceRelation(obj, output)
         self._defineSourceRelation(expression, output)
@@ -182,6 +205,26 @@ class ProtVEPToAminoacids(OmicsProtocol):
         if column or expression is None:
             return column or 'FPKM'
         return expression.getSampleFpkmColumn()
+
+    def _isGeneLevel(self):
+        return self.expressionLevel.get() == self.LEVEL_GENE
+
+    def _getExpressionFile(self):
+        """Gene level prefers genes.fpkm_tracking; both levels fall back to isoforms.
+
+        The gene table keeps the symbol of assembled genes whose isoforms carry
+        no gene_short_name, so it matches more symbols than the isoform table.
+        Its FPKM equals the sum of the isoforms of a symbol, so aggregating the
+        isoform table instead gives the same values for the symbols it covers.
+        """
+        expression = self.inputExpression.get()
+        if expression is None:
+            return ''
+        if self._isGeneLevel():
+            genes = expression.getGenesFile()
+            if genes and os.path.isfile(genes):
+                return genes
+        return expression.getFileName()
 
     @staticmethod
     def _countRows(path, header=True):
@@ -213,7 +256,10 @@ class ProtVEPToAminoacids(OmicsProtocol):
         summary = ['Peptide length: {} aa ({} residues on each side of the mutation).'.format(
                        self.peptideLength.get(), self.peptideLength.get() // 2),
                    'Expression column: {}; minimum FPKM: {}.'.format(
-                       self._getExpressionColumn(), self.minimumFPKM.get())]
+                       self._getExpressionColumn(), self.minimumFPKM.get()),
+                   'Expression level: {} ({}).'.format(
+                       self.EXPRESSION_LEVELS[self.expressionLevel.get()],
+                       os.path.basename(self._getExpressionFile()) or 'no expression table')]
         output = getattr(self, 'outputMutations', None)
         if output is None:
             return summary
@@ -232,11 +278,14 @@ class ProtVEPToAminoacids(OmicsProtocol):
         return summary
 
     @classmethod
-    def readSymbolExpression(cls, path, column=''):
-        """Read first FPKM per exact gene symbol, matching the reference script.
+    def readSymbolExpression(cls, path, column='', aggregate=False):
+        """Read one FPKM per exact gene symbol from a Cufflinks tracking table.
 
-        The source is isoforms.fpkm_tracking; retaining the first symbol is not
-        a gene-level sum. Cuffdiff needs an explicit condition FPKM column.
+        By default this keeps the FPKM of the first row of each symbol, matching
+        the reference script: an isoform FPKM, not a gene-level sum. With
+        aggregate, every row of a symbol is added instead, which turns the
+        isoform table into gene-level FPKM and keeps a gene table whose symbols
+        repeat consistent. Cuffdiff needs an explicit condition FPKM column.
         """
         import csv
         values = {}
@@ -247,9 +296,10 @@ class ProtVEPToAminoacids(OmicsProtocol):
                 if None in row or any(value is None for value in row.values()):
                     raise RuntimeError('Malformed expression table row.')
                 symbol = row['gene_short_name']
-                if symbol in ('', '-') or symbol in values:
+                if symbol in ('', '-') or (symbol in values and not aggregate):
                     continue
-                values[symbol] = cls.parseExpressionValue(row[column], symbol)
+                value = cls.parseExpressionValue(row[column], symbol)
+                values[symbol] = values.get(symbol, 0.0) + value if aggregate else value
         return values
 
 
@@ -583,12 +633,13 @@ class ProtVEPToAminoacids(OmicsProtocol):
     @classmethod
     def buildMutationReport(cls, annotations, proteinFasta, directory, expression,
                             expressionColumn='', minimumFPKM=0, peptideLength=25,
-                            cacheDirectory=None, useEnsembl=False):
+                            cacheDirectory=None, useEnsembl=False, aggregateSymbols=False):
         """Write reference-compatible candidates.csv and detailed mutation records.
 
         UniParc proteins, exact SYMBOL/gene_short_name matching, first FPKM per
         symbol, zero for absent symbols, and first unique mutant sequence follow
-        the supplied script. Windows now contain exactly peptideLength residues,
+        the supplied script. With aggregateSymbols the FPKM of every row of a
+        symbol is added instead of keeping the first, giving gene-level values. Windows now contain exactly peptideLength residues,
         centred on the mutation (25 by default). Terminal, ambiguous and mismatched
         effects are reported instead of sliced incorrectly or fabricated.
 
@@ -605,7 +656,7 @@ class ProtVEPToAminoacids(OmicsProtocol):
             raise ValueError('Minimum FPKM must be finite and nonnegative.')
         if not expression:
             raise ValueError('Cufflinks/Cuffdiff expression is required.')
-        values = cls.readSymbolExpression(expression, expressionColumn)
+        values = cls.readSymbolExpression(expression, expressionColumn, aggregateSymbols)
         os.makedirs(directory, exist_ok=True)
         requested, ensembl = cls.getRequestedProteinIds(annotations, useEnsembl)
         proteins = cls.getMutationProteins(proteinFasta, requested,

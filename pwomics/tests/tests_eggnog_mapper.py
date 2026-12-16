@@ -20,13 +20,13 @@ from pwem.objects import Sequence, SetOfSequences
 from pyworkflow.object import Integer
 
 from pwomics.constants import EGGNOG_DB_FILES, EGGNOG_DB_URL
-from pwomics.protocols.protocol_eggnog_mapper import (ProtEggNOGMapper,
+from pwomics.protocols.proteomics.protocol_eggnog_mapper import (ProtEggNOGMapper,
                                                                missingEggnogFiles)
 from pwomics.utils.utilsProteome import (getFastaIds, iterEggnogAnnotations, readStats,
                                         splitEggnogTerms)
 from pwomics.viewers.viewer_eggnog import annotationRows, plotCogCategories
 
-RUN_CONDA = 'pwomics.protocols.protocol_eggnog_mapper.Plugin.runCondaCommand'
+RUN_CONDA = 'pwomics.protocols.proteomics.protocol_eggnog_mapper.Plugin.runCondaCommand'
 
 COLUMNS = ('query', 'seed_ortholog', 'evalue', 'score', 'eggNOG_OGs', 'max_annot_lvl',
            'COG_category', 'Description', 'Preferred_name', 'GOs', 'EC', 'KEGG_ko',

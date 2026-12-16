@@ -11,7 +11,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
 from pwomics.objects import Proteome, SetOfProteomes
-from pwomics.protocols.protocol_topology_filter import ProtTopologyFilter
+from pwomics.protocols.proteomics.protocol_topology_filter import ProtTopologyFilter
 from pwomics.utils.utilsProteome import (classifyTmbedLabels, countTopologySegments, getFastaIds,
                                         iterThreeLine, iterTmbedPredictions, readStats,
                                         splitFastaChunks)
@@ -179,7 +179,7 @@ class TestTopologyFilter(unittest.TestCase):
             fakeDeepTMHMM(args)
 
     def _predict(self):
-        with patch('pwomics.protocols.protocol_topology_filter.Plugin.runCondaCommand',
+        with patch('pwomics.protocols.proteomics.protocol_topology_filter.Plugin.runCondaCommand',
                    side_effect=self._fakeRun) as run:
             for proteome in self.protocol.inputProteomes.get().iterProteomes():
                 self.protocol.predictStep(proteome.getObjId())
@@ -224,7 +224,7 @@ class TestTopologyFilter(unittest.TestCase):
         self.assertEqual(getFastaIds(proteome.getProteinFile()), ['P_TM1', 'P_BETA'])
 
     def testTMbedCommand(self):
-        with patch('pwomics.protocols.protocol_topology_filter.Plugin.getTMbedModelDir',
+        with patch('pwomics.protocols.proteomics.protocol_topology_filter.Plugin.getTMbedModelDir',
                    return_value='/models/t5'):
             run = self._predict()
         arguments = shlex.split(run.call_args.args[1])
@@ -277,7 +277,7 @@ class TestTopologyFilter(unittest.TestCase):
         self.assertTrue(any('external server' in w for w in self.protocol._warnings()))
 
     def testFailedRunStopsAndMissingPredictionsAreReported(self):
-        with patch('pwomics.protocols.protocol_topology_filter.Plugin.runCondaCommand'):
+        with patch('pwomics.protocols.proteomics.protocol_topology_filter.Plugin.runCondaCommand'):
             with self.assertRaisesRegex(RuntimeError, 'TMbed produced no tmbed.pred'):
                 self.protocol.predictStep(self.inputProteomes.getProteomeById(1).getObjId())
 

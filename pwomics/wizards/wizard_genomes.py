@@ -36,15 +36,15 @@ from pyworkflow.utils import Icon
 from pyworkflow.gui.tree import TreeProvider
 from pwem.wizards import VariableWizard
 
-from pwomics.protocols.protocol_download_genomes import ProtDownloadGenomes
-from pwomics.protocols.protocol_download_proteome import ProtDownloadProteome
-from pwomics.protocols.protocol_download_vcf import ProtDownloadVCF
-from pwomics.protocols.protocol_rnaseq_align import ProtRNASeqAlignment
-from pwomics.protocols.protocol_import_genomes import ProtImportGenomes
-from pwomics.protocols.protocol_gatk import ProtGATK
-from pwomics.protocols.protocol_gatk_mutect2 import ProtGATKMutect2
-from pwomics.protocols.protocol_import_vcf import ProtImportVCF
-from pwomics.protocols.protocol_pvacseq import ProtPVACSeq
+from pwomics.protocols.transcriptomics.protocol_download_genomes import ProtDownloadGenomes
+from pwomics.protocols.proteomics.protocol_download_proteome import ProtDownloadProteome
+from pwomics.protocols.transcriptomics.protocol_download_vcf import ProtDownloadVCF
+from pwomics.protocols.transcriptomics.protocol_rnaseq_align import ProtRNASeqAlignment
+from pwomics.protocols.transcriptomics.protocol_import_genomes import ProtImportGenomes
+from pwomics.protocols.transcriptomics.protocol_gatk import ProtGATK
+from pwomics.protocols.transcriptomics.protocol_gatk_mutect2 import ProtGATKMutect2
+from pwomics.protocols.transcriptomics.protocol_import_vcf import ProtImportVCF
+from pwomics.protocols.transcriptomics.protocol_pvacseq import ProtPVACSeq
 from pwomics.utils.utilsRNA import getSetItemLabel
 from pwomics.utils.utilsSpecies import getCommonSpecies
 

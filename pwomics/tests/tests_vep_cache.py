@@ -211,7 +211,7 @@ class TestDownloadVEPCache(unittest.TestCase):
         return FakeResponse(self.data, 200, {'Content-Length': str(len(self.data))})
 
     def run(self, result=None):
-        with patch('pwomics.protocols.protocol_download_vep_cache.ProtDownloadVCF._openRemoteRequest',
+        with patch('pwomics.protocols.transcriptomics.protocol_download_vep_cache.ProtDownloadVCF._openRemoteRequest',
                    side_effect=self.fakeOpen):
             return super().run(result)
 

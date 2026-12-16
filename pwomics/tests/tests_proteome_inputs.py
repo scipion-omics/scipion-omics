@@ -16,11 +16,11 @@ from pwem.objects import Sequence, SetOfSequences
 from pyworkflow.object import String
 
 from pwomics.objects import Proteome, SetOfProteomes
-from pwomics.protocols.protocol_cluster_proteomes import ProtClusterProteomes
-from pwomics.protocols.protocol_eggnog_mapper import ProtEggNOGMapper
-from pwomics.protocols.protocol_filter_plasmid_proteins import ProtFilterPlasmidProteins
-from pwomics.protocols.protocol_proteome_base import ProteomeInputMixin, safeName
-from pwomics.protocols.protocol_topology_filter import ProtTopologyFilter
+from pwomics.protocols.proteomics.protocol_cluster_proteomes import ProtClusterProteomes
+from pwomics.protocols.proteomics.protocol_eggnog_mapper import ProtEggNOGMapper
+from pwomics.protocols.proteomics.protocol_filter_plasmid_proteins import ProtFilterPlasmidProteins
+from pwomics.protocols.proteomics.protocol_proteome_base import ProteomeInputMixin, safeName
+from pwomics.protocols.proteomics.protocol_topology_filter import ProtTopologyFilter
 from pwomics.utils.utilsProteome import (getFastaIds, iterFastaRecords, iterSequenceRecords,
                                         readStats)
 

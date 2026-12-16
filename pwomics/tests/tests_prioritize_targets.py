@@ -14,7 +14,7 @@ import matplotlib.pyplot as plt
 from pwem.objects import Sequence, SetOfSequences
 from pyworkflow.object import Integer, String
 
-from pwomics.protocols.protocol_prioritize_targets import ProtPrioritizeTargets
+from pwomics.protocols.proteomics.protocol_prioritize_targets import ProtPrioritizeTargets
 from pwomics.utils.utilsProteome import (DEFAULT_SCORING, assignPriorities, parseScoringTables,
                                         readStats, scoreCandidate)
 from pwomics.viewers.viewer_targets import (candidateTableRows, plotPriorityCounts,

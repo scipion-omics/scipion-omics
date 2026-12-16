@@ -31,7 +31,7 @@ from pyworkflow.protocol.params import FloatParam, IntParam, PointerParam
 from pwomics import Plugin
 from pwomics.constants import AMRTARGETS_DIC, CDHIT_DIC
 from pwomics.objects import SetOfProteomes
-from pwomics.protocols.protocol_proteome_base import ProteomeInputMixin
+from pwomics.protocols.proteomics.protocol_proteome_base import ProteomeInputMixin
 from pwomics.utils.utilsProteome import (buildFilterStats, cdhitWordSize, filterFastaByIds,
                                         getRecordId, iterFastaRecords, joinOrganismId,
                                         parseCdHitClusters, readStats, splitOrganismId,

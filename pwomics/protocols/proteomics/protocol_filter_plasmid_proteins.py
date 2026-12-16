@@ -25,7 +25,7 @@ from pyworkflow.protocol.params import EnumParam, PointerParam, StringParam
 from pwem.objects import SetOfSequences
 
 from pwomics.objects import SetOfProteomes
-from pwomics.protocols.protocol_proteome_base import ProteomeInputMixin, proteomeEntry
+from pwomics.protocols.proteomics.protocol_proteome_base import ProteomeInputMixin, proteomeEntry
 from pwomics.utils.utilsProteome import (buildFilterStats, filterFastaByIds, getFastaIds,
                                         getPlasmidProteinIds, getPlasmidSeqIds, getRecordId,
                                         iterFastaRecords, readStats, writeStats)

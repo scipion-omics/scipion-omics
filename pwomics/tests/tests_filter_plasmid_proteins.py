@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from pwomics.objects import Proteome, SetOfProteomes
-from pwomics.protocols.protocol_filter_plasmid_proteins import ProtFilterPlasmidProteins
+from pwomics.protocols.proteomics.protocol_filter_plasmid_proteins import ProtFilterPlasmidProteins
 from pwomics.utils.utilsProteome import (countFastaRecords, getFastaIds, getPlasmidProteinIds,
                                         getPlasmidSeqIds, iterGffFeatures, mapProteinsToSeqIds,
                                         readStats)

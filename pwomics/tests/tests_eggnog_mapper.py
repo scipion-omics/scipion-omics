@@ -299,6 +299,15 @@ class TestEggnogDatabase(EggnogCase):
         self.sequences.append(repeated)
         self.assertTrue(any('share the id ORG_C|UNKNOWN' in e for e in self.protocol._validate()))
 
+    def testMissingInputIsReported(self):
+        """The scheduler only waits for an input the protocol says is missing."""
+        self.protocol.inputSequences.set(None)
+        self.assertTrue(any('Select the input set of sequences' in e
+                            for e in self.protocol._validate()))
+        self.protocol.inputType.set(ProtEggNOGMapper.INPUT_PROTEOMES)
+        self.assertTrue(any('Select the input set of proteomes' in e
+                            for e in self.protocol._validate()))
+
 
 if __name__ == '__main__':
     unittest.main()

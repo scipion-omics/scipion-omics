@@ -167,6 +167,15 @@ class TestPrioritizeTargets(unittest.TestCase):
         self.protocol.inputSequences.set(self._buildSet(PROTEINS[:1], annotated=False, suffix='raw'))
         self.assertTrue(any('annotate them with eggNOG-mapper' in e for e in self.protocol._validate()))
 
+    def testMissingInputIsReported(self):
+        """The scheduler only waits for an input the protocol says is missing."""
+        self.protocol.inputSequences.set(None)
+        self.assertTrue(any('Select the input set of sequences' in e
+                            for e in self.protocol._validate()))
+        self.protocol.inputSequences.set(self._buildSet([], suffix='empty'))
+        self.assertTrue(any('input set of sequences is empty' in e
+                            for e in self.protocol._validate()))
+
 
 if __name__ == '__main__':
     unittest.main()

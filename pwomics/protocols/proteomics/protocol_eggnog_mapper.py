@@ -373,7 +373,7 @@ class ProtEggNOGMapper(ProteomeInputMixin, OmicsProtocol):
     # ---------------------------------------------------------------------
 
     def _validate(self):
-        errors = []
+        errors = self._validateInputProteins()
         dataDir = self.getDataDir()
         if not dataDir:
             errors.append('Choose the folder of the eggNOG database.')

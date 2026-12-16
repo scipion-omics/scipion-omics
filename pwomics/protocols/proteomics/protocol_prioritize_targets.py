@@ -213,7 +213,11 @@ class ProtPrioritizeTargets(OmicsProtocol):
             errors.append('The minimum GO score cannot be negative.')
 
         inputSequences = self.inputSequences.get()
-        if inputSequences is not None:
+        if inputSequences is None:
+            errors.append('Select the input set of sequences.')
+        elif not len(inputSequences):
+            errors.append('The input set of sequences is empty.')
+        else:
             first = inputSequences.getFirstItem()
             missing = [name for name in self.REQUIRED_ATTRIBUTES
                        if first is not None and not hasattr(first, name)]

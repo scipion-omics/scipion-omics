@@ -12,11 +12,12 @@ import matplotlib.pyplot as plt
 
 from pwomics.objects import Proteome, SetOfProteomes
 from pwomics.protocols.proteomics.protocol_topology_filter import ProtTopologyFilter
-from pwomics.utils.utilsProteome import (classifyTmbedLabels, countTopologySegments, getFastaIds,
-                                        iterThreeLine, iterTmbedPredictions, readStats,
-                                        splitFastaChunks)
+from pwomics.utils.utilsProteome import (TOPOLOGY_CLASSES, classifyTmbedLabels,
+                                        countTopologySegments, getFastaIds, iterThreeLine,
+                                        iterTmbedPredictions, readStats, splitFastaChunks)
 from pwomics.viewers.viewer_proteome_filters import (filterTableRows, plotFilterBarplot,
-                                                    plotRetentionHeatmap, topologyClassRows)
+                                                    plotRetentionHeatmap, topologyClassLabel,
+                                                    topologyClassRows)
 
 FASTA = ('>P_TM1 two helix protein\nMKTAYIAKQRQISFVKSHFSRQ\n'
          '>P_GLOB cytoplasmic protein\nMGLSDGEWQQVLNVWGKVEAD\n'
@@ -346,6 +347,16 @@ class TestProteomeFilterViewerData(unittest.TestCase):
         classes, rows = topologyClassRows(self.ENTRIES)
         self.assertEqual(classes, ['TM', 'GLOB', 'BETA'])
         self.assertEqual(rows, [('Bug one (GCF_1.1)', 4, 6, 0), ('GCF_3.1', 5, 0, 0)])
+
+    def testClassesAreNamedInFull(self):
+        self.assertEqual(topologyClassLabel('TM'), 'Transmembrane (helix)')
+        self.assertEqual(topologyClassLabel('SP+TM'), 'Transmembrane + signal peptide')
+        self.assertEqual(topologyClassLabel('GLOB'), 'Globular (soluble)')
+        # Every class the predictors report has a name.
+        for name in TOPOLOGY_CLASSES:
+            self.assertNotEqual(topologyClassLabel(name), name)
+        # An unknown class is shown as it comes.
+        self.assertEqual(topologyClassLabel('NEW'), 'NEW')
 
     def testPlotsOnlyFilteredOrganisms(self):
         figure, ax = plt.subplots()

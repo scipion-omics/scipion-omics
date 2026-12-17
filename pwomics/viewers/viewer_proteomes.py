@@ -22,7 +22,6 @@
 import os
 
 from pwem.viewers import EmPlotter, TableView
-from pyworkflow.gui.text import openTextFileEditor
 from pyworkflow.protocol.params import LabelParam
 from pyworkflow.viewer import DESKTOP_TKINTER, ProtocolViewer
 
@@ -104,12 +103,9 @@ class SetOfProteomesViewer(ProtocolViewer):
         form.addSection(label='Proteomes')
         form.addParam('showTable', LabelParam, label='Table of organisms')
         form.addParam('showCounts', LabelParam, label='Proteins per organism (bar plot)')
-        form.addParam('openFasta', LabelParam, label='Open the protein FASTA files')
-        form.addParam('openAnnotation', LabelParam, label='Open the GFF3 annotations')
 
     def _getVisualizeDict(self):
-        return {'showTable': self._showTable, 'showCounts': self._showCounts,
-                'openFasta': self._openFasta, 'openAnnotation': self._openAnnotation}
+        return {'showTable': self._showTable, 'showCounts': self._showCounts}
 
     def _proteomes(self):
         """The proteomes to show, whether a set or a single item was opened."""
@@ -148,26 +144,3 @@ class SetOfProteomesViewer(ProtocolViewer):
         plotProteinCounts(ax, proteomes)
         plotter.tightLayout()
         return [plotter]
-
-    def _openFiles(self, paths, what):
-        missing = [path for path in paths if not (path and os.path.isfile(path))]
-        existing = [path for path in dict.fromkeys(paths) if path and os.path.isfile(path)]
-
-        if not existing:
-            return [self.errorMessage('No {} file to open.'.format(what), self._title())]
-
-        for path in existing:
-            openTextFileEditor(path)
-
-        if missing:
-            return [self.errorMessage('{} of the {} files are missing.'.format(len(missing), what),
-                                      self._title())]
-        return []
-
-    def _openFasta(self, paramName=None):
-        return self._openFiles([proteome.getProteinFile() for proteome in self._proteomes()],
-                               'protein FASTA')
-
-    def _openAnnotation(self, paramName=None):
-        return self._openFiles([proteome.getGffFile() for proteome in self._proteomes()],
-                               'annotation')

@@ -27,6 +27,7 @@ from pyworkflow.protocol.params import LabelParam
 from pyworkflow.viewer import DESKTOP_TKINTER, ProtocolViewer
 
 from pwomics.objects import Proteome, SetOfProteomes
+from pwomics.protocols import ProtDownloadDEG, ProtDownloadProteome
 
 PROTEOME_COLUMNS = ('Organism', 'Accession', 'Assembly', 'Source', 'Proteins', 'Last filter',
                     'Protein FASTA', 'Annotation')
@@ -90,11 +91,13 @@ class SetOfProteomesViewer(ProtocolViewer):
 
     Opens on a ``SetOfProteomes`` or a single ``Proteome``, whichever
     protocol produced it, so the input and the output of every step of the
-    antimicrobial target workflow can be checked.
+    antimicrobial target workflow can be checked. It is also the viewer of
+    the download protocols: without one of their own, Analyze results would
+    open their outputs with the first generic viewer Scipion finds.
     """
 
     _label = 'Proteomes viewer'
-    _targets = [SetOfProteomes, Proteome]
+    _targets = [SetOfProteomes, Proteome, ProtDownloadProteome, ProtDownloadDEG]
     _environments = [DESKTOP_TKINTER]
 
     def _defineParams(self, form):
@@ -113,6 +116,11 @@ class SetOfProteomesViewer(ProtocolViewer):
         obj = self.protocol
         if isinstance(obj, Proteome):
             return [obj]
+        if not isinstance(obj, SetOfProteomes):
+            # A download protocol: show the proteomes it produced.
+            obj = getattr(obj, 'outputProteomes', None)
+            if obj is None:
+                return []
         return list(obj.iterProteomes())
 
     def _title(self):
@@ -120,6 +128,8 @@ class SetOfProteomesViewer(ProtocolViewer):
 
     def _showTable(self, paramName=None):
         proteomes = self._proteomes()
+        if not proteomes:
+            return [self.errorMessage('There are no proteomes to show yet.', self._title())]
         rows = proteomeRows(proteomes)
         TableView(headerList=list(PROTEOME_COLUMNS), dataList=rows, title=self._title(),
                   mesg='One row per organism. Sizes are those of the files on disk.',

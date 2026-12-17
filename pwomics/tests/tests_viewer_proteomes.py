@@ -68,7 +68,7 @@ class TestProteomeViewerData(unittest.TestCase):
 
     def testViewerOpensSetsAndSingleProteomes(self):
         self.assertEqual([target.__name__ for target in SetOfProteomesViewer._targets],
-                         ['SetOfProteomes', 'Proteome'])
+                         ['SetOfProteomes', 'Proteome', 'ProtDownloadProteome', 'ProtDownloadDEG'])
 
         # Built without a project: the viewer only needs the object it opens on.
         viewer = SetOfProteomesViewer.__new__(SetOfProteomesViewer)
@@ -81,6 +81,23 @@ class TestProteomeViewerData(unittest.TestCase):
         viewer.protocol = proteomes
         self.assertEqual([proteome.getAccession() for proteome in viewer._proteomes()],
                          ['GCF_000005845.2'])
+
+    def testViewerOpensTheOutputOfADownloadProtocol(self):
+        proteomes = SetOfProteomes().create(outputPath=self.directory.name)
+        self.addCleanup(proteomes.close)
+        proteomes.append(self.proteome)
+
+        class Download:
+            outputProteomes = proteomes
+
+        viewer = SetOfProteomesViewer.__new__(SetOfProteomesViewer)
+        viewer.protocol = Download()
+        self.assertEqual([proteome.getAccession() for proteome in viewer._proteomes()],
+                         ['GCF_000005845.2'])
+
+        # A download that has not produced its output yet.
+        viewer.protocol = object()
+        self.assertEqual(viewer._proteomes(), [])
 
 
 if __name__ == '__main__':

@@ -7,7 +7,7 @@ import unittest
 import zipfile
 from unittest.mock import patch
 
-from pwomics.protocols.protocol_download_deg import (DEG_URL, ProtDownloadDEG,
+from pwomics.protocols.proteomics.protocol_download_deg import (DEG_URL, ProtDownloadDEG,
                                                               parseDegArchiveName)
 from pwomics.utils.utilsProteome import iterFastaRecords
 

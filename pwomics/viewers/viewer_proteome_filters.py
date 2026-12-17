@@ -57,6 +57,22 @@ def filterTableRows(entries):
     return rows
 
 
+# What each topology class means, for the column headers of the class table.
+# Scipion title-cases a header, so these read well without all-caps acronyms.
+TOPOLOGY_CLASS_LABELS = {
+    'TM': 'Transmembrane (helix)',
+    'SP+TM': 'Transmembrane + signal peptide',
+    'SP': 'Signal peptide only',
+    'GLOB': 'Globular (soluble)',
+    'BETA': 'Beta-barrel',
+}
+
+
+def topologyClassLabel(name):
+    """The full name of a topology class, or the class itself if it is unknown."""
+    return TOPOLOGY_CLASS_LABELS.get(name, name)
+
+
 def topologyClassRows(entries):
     """Return the topology classes seen and one row of class counts per organism."""
     classes = []
@@ -231,14 +247,23 @@ class ProteomeFilterViewer(ProtocolViewer):
         plotter.tightLayout()
         return [plotter]
 
+    def _keptClasses(self):
+        """The classes this run kept, named as the table names them."""
+        kept = [name for name, param in (('TM', 'keepTM'), ('SP+TM', 'keepSPTM'),
+                                         ('BETA', 'keepBETA'))
+                if getattr(self.protocol, param, None) and getattr(self.protocol, param).get()]
+        return ', '.join(topologyClassLabel(name) for name in kept) or 'none'
+
     def _showClasses(self, paramName=None):
         try:
             classes, rows = topologyClassRows(self._readEntries(requireFiltered=True))
         except RuntimeError as error:
             return [self.errorMessage(str(error), self._title())]
-        TableView(headerList=['Organism'] + classes, dataList=rows, title=self._title(),
-                  mesg='Proteins per DeepTMHMM topology class, before filtering.',
-                  height=min(max(len(rows), 3), 25), width=900)
+        TableView(headerList=['Organism'] + [topologyClassLabel(name) for name in classes],
+                  dataList=rows, title=self._title(),
+                  mesg='Proteins per predicted topology class, before filtering. '
+                       'Kept: {}.'.format(self._keptClasses()),
+                  height=min(max(len(rows), 3), 25), width=1200)
         return []
 
     def _showHits(self, paramName=None):

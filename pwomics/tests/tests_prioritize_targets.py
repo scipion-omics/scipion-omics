@@ -14,7 +14,7 @@ import matplotlib.pyplot as plt
 from pwem.objects import Sequence, SetOfSequences
 from pyworkflow.object import Integer, String
 
-from pwomics.protocols.protocol_prioritize_targets import ProtPrioritizeTargets
+from pwomics.protocols.proteomics.protocol_prioritize_targets import ProtPrioritizeTargets
 from pwomics.utils.utilsProteome import (DEFAULT_SCORING, assignPriorities, parseScoringTables,
                                         readStats, scoreCandidate)
 from pwomics.viewers.viewer_targets import (candidateTableRows, plotPriorityCounts,
@@ -166,6 +166,15 @@ class TestPrioritizeTargets(unittest.TestCase):
         self.protocol.scoringTables.set(json.dumps(DEFAULT_SCORING))
         self.protocol.inputSequences.set(self._buildSet(PROTEINS[:1], annotated=False, suffix='raw'))
         self.assertTrue(any('annotate them with eggNOG-mapper' in e for e in self.protocol._validate()))
+
+    def testMissingInputIsReported(self):
+        """The scheduler only waits for an input the protocol says is missing."""
+        self.protocol.inputSequences.set(None)
+        self.assertTrue(any('Select the input set of sequences' in e
+                            for e in self.protocol._validate()))
+        self.protocol.inputSequences.set(self._buildSet([], suffix='empty'))
+        self.assertTrue(any('input set of sequences is empty' in e
+                            for e in self.protocol._validate()))
 
 
 if __name__ == '__main__':

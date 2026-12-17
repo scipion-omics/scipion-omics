@@ -38,7 +38,7 @@ from pyworkflow.protocol.params import BooleanParam, EnumParam, IntParam, PathPa
 
 from pwomics.constants import VEP_DIC
 from pwomics.objects import VEPCache
-from pwomics.protocols.protocol_download_vcf import ProtDownloadVCF
+from pwomics.protocols.transcriptomics.protocol_download_vcf import ProtDownloadVCF
 from pwomics.utils.utilsSpecies import COMMON_SPECIES, getProviderSpeciesName
 from pwomics.utils import utilsVEPCache as vepCache
 

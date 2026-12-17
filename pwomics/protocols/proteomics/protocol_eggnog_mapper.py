@@ -36,7 +36,7 @@ from pyworkflow.protocol.params import (BooleanParam, EnumParam, PathParam, Poin
                                         StringParam)
 
 from pwomics import Plugin
-from pwomics.protocols.protocol_proteome_base import ProteomeInputMixin
+from pwomics.protocols.proteomics.protocol_proteome_base import ProteomeInputMixin
 from pwomics.constants import (AMRTARGETS_DIC, EGGNOG_DATA_DIR, EGGNOG_DB_FILES, EGGNOG_DB_URL,
                               EGGNOG_DB_VERSION, EGGNOG_DIC)
 from pwomics.utils.utilsProteome import (getRecordId, iterEggnogAnnotations, iterFastaRecords,
@@ -373,7 +373,7 @@ class ProtEggNOGMapper(ProteomeInputMixin, OmicsProtocol):
     # ---------------------------------------------------------------------
 
     def _validate(self):
-        errors = []
+        errors = self._validateInputProteins()
         dataDir = self.getDataDir()
         if not dataDir:
             errors.append('Choose the folder of the eggNOG database.')

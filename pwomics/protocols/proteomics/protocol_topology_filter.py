@@ -31,7 +31,7 @@ from pwomics import Plugin
 from pwomics.constants import (DEEPTMHMM_BIOLIB_APP, DEEPTMHMM_DIC, DEEPTMHMM_PREDICTOR,
                               TMBED_DIC)
 from pwomics.objects import SetOfProteomes
-from pwomics.protocols.protocol_proteome_base import ProteomeInputMixin, proteomeEntry
+from pwomics.protocols.proteomics.protocol_proteome_base import ProteomeInputMixin, proteomeEntry
 from pwomics.utils.utilsProteome import (TOPOLOGY_CLASSES, buildFilterStats, classifyTmbedLabels,
                                         countTopologySegments, filterFastaByIds, getFastaIds,
                                         iterThreeLine, iterTmbedPredictions, readStats,

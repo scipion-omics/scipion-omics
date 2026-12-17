@@ -32,7 +32,7 @@ import tempfile
 from pwomics.protocols.protocol_base import OmicsProtocol
 from pyworkflow.protocol.params import EnumParam, IntParam, PathParam, StringParam
 
-from pwomics.protocols.protocol_download_vep_cache import CACHE_TYPE_CHOICES, VEP_RELEASE, VEPCacheDestinationMixin
+from pwomics.protocols.transcriptomics.protocol_download_vep_cache import CACHE_TYPE_CHOICES, VEP_RELEASE, VEPCacheDestinationMixin
 from pwomics.utils import utilsVEPCache as vepCache
 
 

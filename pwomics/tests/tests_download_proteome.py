@@ -10,7 +10,7 @@ import unittest
 import zipfile
 from unittest.mock import patch
 
-from pwomics.protocols.protocol_download_proteome import ProtDownloadProteome
+from pwomics.protocols.proteomics.protocol_download_proteome import ProtDownloadProteome
 
 
 class TestDownloadProteome(unittest.TestCase):

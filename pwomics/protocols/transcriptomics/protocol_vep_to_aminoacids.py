@@ -31,7 +31,8 @@ import shutil
 import tempfile
 
 from pwomics.protocols.protocol_base import OmicsProtocol
-from pyworkflow.protocol.params import FileParam, FloatParam, IntParam, PointerParam, StringParam
+from pyworkflow.protocol.params import (BooleanParam, EnumParam, FileParam, FloatParam, IntParam,
+                                        PointerParam, StringParam)
 
 from pwomics.objects import MutationReport
 from pwomics.utils.utilsRNA import iterVepRows
@@ -49,6 +50,16 @@ class ProtVEPToAminoacids(OmicsProtocol):
     an explicit condition FPKM column for Cuffdiff; plain FPKM is automatic
     for a single-sample Cufflinks table. No additional quantifier is needed.
 
+    expressionLevel selects what that FPKM measures. Isoform (default) keeps
+    the reference behaviour above. Gene reads genes.fpkm_tracking when the
+    input provides it, otherwise the isoform table, and adds the FPKM of every
+    row sharing a symbol, which is the gene-level FPKM. A guided Cufflinks
+    assembly (-g) splits a gene across many assembled isoforms, most of them
+    zero, so the first isoform of a symbol is usually zero even when the gene
+    is expressed; the isoform level therefore reports almost no expression for
+    such a table. Gene level matters when minimumFPKM is above zero, which
+    would otherwise discard candidates of expressed genes.
+
     The requested default is exactly 25 amino acids: 12 reference residues,
     the mutant residue at position 13, and 12 reference residues. peptideLength
     may be changed to another positive odd length. The supplied Python script
@@ -60,12 +71,18 @@ class ProtVEPToAminoacids(OmicsProtocol):
     If proteinFasta is empty, each unique UPI accession is retrieved through
     the UniProt REST search endpoint, with timeout, bounded retries and a
     protocol-local cache. A snapshot of the retrieved proteins is published
-    with the outputs so a later run can use it without the network. Ensembl
-    ENSP identifiers alone cannot substitute for UniParc accessions. Inputs
+    with the outputs so a later run can use it without the network. Inputs
     must use compatible species, assembly and expression annotations.
 
-    The reference residue must match the UniParc sequence. Missing or
-    ambiguous UPI accessions, absent symbols, multi-residue/uncertain changes,
+    The VEP cache lacks the UniParc cross-reference of recently annotated
+    Ensembl transcripts, so their rows carry an ENSP but no UPI. With
+    ensemblFallback (default on) those proteins are fetched from the Ensembl
+    REST API by ENSP, in batches and cached like UniParc proteins; their
+    protein_id in mutations.tsv is the ENSP. The reference residue check
+    applies to both sources.
+
+    The reference residue must match the protein sequence. Rows without a
+    usable protein identifier, absent symbols, multi-residue/uncertain changes,
     unsupported amino acids and mutations too near protein termini for a
     complete window are recorded in rejected.tsv. Windows are neither padded
     nor shortened. Download failures stop execution rather than reuse a
@@ -87,17 +104,33 @@ class ProtVEPToAminoacids(OmicsProtocol):
 
     _label = 'VEP mutations / amino-acid windows'
 
+    LEVEL_ISOFORM, LEVEL_GENE = 0, 1
+    EXPRESSION_LEVELS = ['Isoform (reference pipeline)', 'Gene']
+
     def _defineParams(self, form):
         form.addSection(label='Input')
         form.addParam('inputAnnotations', PointerParam, pointerClass='VariantAnnotation', label='VEP annotations:')
         form.addParam('inputExpression', PointerParam, pointerClass='RNASeqExpression', label='Cufflinks/Cuffdiff expression:')
         form.addParam('proteinFasta', FileParam, default='', allowsNull=True, label='UniParc FASTA (optional):',
                       help='Leave empty to download unique UPI proteins; a sequence snapshot is saved.')
+        form.addParam('ensemblFallback', BooleanParam, default=True,
+                      label='Missing UniParc proteins from Ensembl:',
+                      help='The VEP cache has no UniParc accession for recently annotated Ensembl '
+                           'transcripts. When enabled, those proteins are downloaded from the Ensembl '
+                           'REST API by their ENSP identifier; otherwise those rows are rejected as '
+                           'missing_uniparc, as in the reference script.')
         form.addParam('expressionColumn', StringParam, default='', label='FPKM column:',
                       help='Empty selects FPKM for Cufflinks and the first condition column '
                            '(<first label>_FPKM, e.g. tumor_FPKM) for Cuffdiff, as the reference '
                            'pipeline uses the expression of the analysed sample. Type another '
                            'column, e.g. normal_FPKM, to use the second condition.')
+        form.addParam('expressionLevel', EnumParam, choices=self.EXPRESSION_LEVELS, default=self.LEVEL_ISOFORM,
+                      label='Expression level:',
+                      help='Isoform keeps the first isoform FPKM of each symbol, as the reference '
+                           'pipeline does. Gene adds every row of a symbol, reading '
+                           'genes.fpkm_tracking when available. A guided Cufflinks assembly leaves '
+                           'most assembled isoforms at zero, so the isoform level reports almost no '
+                           'expression for it; use Gene with a minimum FPKM above zero.')
         form.addSection(label='Peptide selection')
         form.addParam('peptideLength', IntParam, default=25, label='Peptide length (aa):',
                       help='Odd length; 25 gives 12 residues on each side of the mutation.')
@@ -141,9 +174,10 @@ class ProtVEPToAminoacids(OmicsProtocol):
             raise RuntimeError('; '.join(errors))
         with tempfile.TemporaryDirectory(prefix='peptides_', dir=self._getExtraPath()) as work:
             self.buildMutationReport(self.inputAnnotations.get().getFileName(), self.proteinFasta.get(), work,
-                expression=self.inputExpression.get().getFileName(), expressionColumn=self._getExpressionColumn(),
+                expression=self._getExpressionFile(), expressionColumn=self._getExpressionColumn(),
+                aggregateSymbols=self._isGeneLevel(),
                 minimumFPKM=self.minimumFPKM.get(), peptideLength=self.peptideLength.get(),
-                cacheDirectory=self._getExtraPath('uniparc_cache'))
+                cacheDirectory=self._getExtraPath('uniparc_cache'), useEnsembl=self.ensemblFallback.get())
             destination = self._getExtraPath('mutations')
             if os.path.isdir(destination):
                 shutil.rmtree(destination)
@@ -158,7 +192,8 @@ class ProtVEPToAminoacids(OmicsProtocol):
             scientificName=obj.getScientificName(), assembly=obj.getAssembly(),
             peptideLength=self.peptideLength.get(), flankSize=self.peptideLength.get() // 2,
             proteinFasta=self._getExtraPath('mutations', 'reference_sequences.fasta'),
-            expressionColumn=self._getExpressionColumn(), minimumFPKM=self.minimumFPKM.get())
+            expressionColumn=self._getExpressionColumn(), minimumFPKM=self.minimumFPKM.get(),
+            expressionLevel=self.EXPRESSION_LEVELS[self.expressionLevel.get()])
         self._defineOutputs(outputMutations=output)
         self._defineSourceRelation(obj, output)
         self._defineSourceRelation(expression, output)
@@ -171,12 +206,41 @@ class ProtVEPToAminoacids(OmicsProtocol):
             return column or 'FPKM'
         return expression.getSampleFpkmColumn()
 
+    def _isGeneLevel(self):
+        return self.expressionLevel.get() == self.LEVEL_GENE
+
+    def _getExpressionFile(self):
+        """Gene level prefers genes.fpkm_tracking; both levels fall back to isoforms.
+
+        The gene table keeps the symbol of assembled genes whose isoforms carry
+        no gene_short_name, so it matches more symbols than the isoform table.
+        Its FPKM equals the sum of the isoforms of a symbol, so aggregating the
+        isoform table instead gives the same values for the symbols it covers.
+        """
+        expression = self.inputExpression.get()
+        if expression is None:
+            return ''
+        if self._isGeneLevel():
+            genes = expression.getGenesFile()
+            if genes and os.path.isfile(genes):
+                return genes
+        return expression.getFileName()
+
     @staticmethod
     def _countRows(path, header=True):
         if not path or not os.path.isfile(path):
             return None
         with open(path) as handle:
             return max(0, sum(1 for line in handle if line.strip()) - (1 if header else 0))
+
+    @staticmethod
+    def countEnsemblEffects(path):
+        import csv
+        if not path or not os.path.isfile(path):
+            return None
+        with open(path, newline='') as handle:
+            return sum(1 for row in csv.DictReader(handle, delimiter='\t')
+                       if re.fullmatch(ProtVEPToAminoacids.ENSEMBL_PROTEIN, row.get('protein_id') or ''))
 
     @staticmethod
     def readRejectionReasons(path):
@@ -192,7 +256,10 @@ class ProtVEPToAminoacids(OmicsProtocol):
         summary = ['Peptide length: {} aa ({} residues on each side of the mutation).'.format(
                        self.peptideLength.get(), self.peptideLength.get() // 2),
                    'Expression column: {}; minimum FPKM: {}.'.format(
-                       self._getExpressionColumn(), self.minimumFPKM.get())]
+                       self._getExpressionColumn(), self.minimumFPKM.get()),
+                   'Expression level: {} ({}).'.format(
+                       self.EXPRESSION_LEVELS[self.expressionLevel.get()],
+                       os.path.basename(self._getExpressionFile()) or 'no expression table')]
         output = getattr(self, 'outputMutations', None)
         if output is None:
             return summary
@@ -200,6 +267,8 @@ class ProtVEPToAminoacids(OmicsProtocol):
             summary.extend([
                 'Accepted missense effects: {}'.format(self._countRows(output.getMutationsFile())),
                 'Unique mutant peptides (candidates.csv): {}'.format(self._countRows(output.getFileName())),
+                'Accepted effects with an Ensembl protein (no UniParc in VEP): {}'.format(
+                    self.countEnsemblEffects(output.getMutationsFile())),
                 'Rejected effects: {}'.format(self._countRows(output.getRejectedFile()))])
             for reason, count in sorted(self.readRejectionReasons(output.getRejectedFile()).items(),
                                         key=lambda item: -item[1]):
@@ -209,11 +278,14 @@ class ProtVEPToAminoacids(OmicsProtocol):
         return summary
 
     @classmethod
-    def readSymbolExpression(cls, path, column=''):
-        """Read first FPKM per exact gene symbol, matching the reference script.
+    def readSymbolExpression(cls, path, column='', aggregate=False):
+        """Read one FPKM per exact gene symbol from a Cufflinks tracking table.
 
-        The source is isoforms.fpkm_tracking; retaining the first symbol is not
-        a gene-level sum. Cuffdiff needs an explicit condition FPKM column.
+        By default this keeps the FPKM of the first row of each symbol, matching
+        the reference script: an isoform FPKM, not a gene-level sum. With
+        aggregate, every row of a symbol is added instead, which turns the
+        isoform table into gene-level FPKM and keeps a gene table whose symbols
+        repeat consistent. Cuffdiff needs an explicit condition FPKM column.
         """
         import csv
         values = {}
@@ -224,9 +296,10 @@ class ProtVEPToAminoacids(OmicsProtocol):
                 if None in row or any(value is None for value in row.values()):
                     raise RuntimeError('Malformed expression table row.')
                 symbol = row['gene_short_name']
-                if symbol in ('', '-') or symbol in values:
+                if symbol in ('', '-') or (symbol in values and not aggregate):
                     continue
-                values[symbol] = cls.parseExpressionValue(row[column], symbol)
+                value = cls.parseExpressionValue(row[column], symbol)
+                values[symbol] = values.get(symbol, 0.0) + value if aggregate else value
         return values
 
 
@@ -263,9 +336,34 @@ class ProtVEPToAminoacids(OmicsProtocol):
         return None
 
 
+    ENSEMBL_PROTEIN = r'ENS[A-Z]*P\d{11}'
+    PROTEIN_ID = r'\b(?:UPI[0-9A-F]{10,}|ENS[A-Z]*P\d{11})\b'
+
+    @classmethod
+    def getEnsemblProteinId(cls, value):
+        """Return the unversioned ENSP of a VEP row value, or None."""
+        match = re.fullmatch(r'({})(?:\.\d+)?'.format(cls.ENSEMBL_PROTEIN), (value or '').strip())
+        return match.group(1) if match else None
+
+    @classmethod
+    def getProteinKey(cls, row, useEnsembl=False):
+        """Return (protein identifier, rejection reason) for one VEP row.
+
+        The UniParc accession from VEP is preferred; without a single one, the
+        ENSP is used when useEnsembl is set.
+        """
+        accession = cls.getUniParcId(row.get('UNIPARC'))
+        if accession:
+            return accession, ''
+        if useEnsembl:
+            protein = cls.getEnsemblProteinId(row.get('ENSP'))
+            if protein:
+                return protein, ''
+        return None, 'ambiguous_uniparc' if ',' in (row.get('UNIPARC') or '') else 'missing_uniparc'
+
     @staticmethod
     def readUniParcFasta(path, requested):
-        """Read requested UPI sequences from plain/gzip FASTA, rejecting duplicates."""
+        """Read requested UPI or ENSP sequences from plain/gzip FASTA, rejecting duplicates."""
         from Bio import SeqIO
         result = {}
         opener = gzip.open if str(path).endswith('.gz') else open
@@ -273,7 +371,7 @@ class ProtVEPToAminoacids(OmicsProtocol):
             found = False
             for record in SeqIO.parse(handle, 'fasta'):
                 found = True
-                matches = set(re.findall(r'\bUPI[0-9A-F]{10,}\b', record.id))
+                matches = set(re.findall(ProtVEPToAminoacids.PROTEIN_ID, record.id))
                 if len(matches) != 1:
                     continue
                 accession = next(iter(matches))
@@ -423,6 +521,69 @@ class ProtVEPToAminoacids(OmicsProtocol):
                 cls.cacheUniParcSequence(os.path.join(cacheDirectory, accession + '.fasta'), accession, sequence)
 
 
+    ENSEMBL_SEQUENCE_URL = 'https://rest.ensembl.org/sequence/id'
+    ENSEMBL_BATCH_SIZE = 50
+
+    @classmethod
+    def fetchEnsemblSequences(cls, proteins, cacheDirectory, session, attempts=3):
+        """Return {ENSP: sequence}, downloading uncached ENSPs from the Ensembl REST API.
+
+        One POST asks for ENSEMBL_BATCH_SIZE proteins; Ensembl leaves out unknown
+        identifiers, which are then missing from the result. HTTP 429 waits as the
+        server asks; other failures get ``attempts`` tries and then stop the run.
+        """
+        import requests
+        import time
+        os.makedirs(cacheDirectory, exist_ok=True)
+        path = lambda protein: os.path.join(cacheDirectory, protein + '.fasta')
+        missing = sorted(protein for protein in proteins if not os.path.isfile(path(protein)))
+        for start in range(0, len(missing), cls.ENSEMBL_BATCH_SIZE):
+            batch = missing[start:start + cls.ENSEMBL_BATCH_SIZE]
+            failures, rateLimited = 0, 0
+            while True:
+                try:
+                    response = session.post(cls.ENSEMBL_SEQUENCE_URL, json={'ids': batch, 'type': 'protein'},
+                                            headers={'Content-Type': 'application/json',
+                                                     'Accept': 'application/json'}, timeout=(10, 300))
+                except requests.RequestException as error:
+                    failures += 1
+                    if failures >= attempts:
+                        raise RuntimeError('Ensembl protein download failed.') from error
+                    time.sleep(failures)
+                    continue
+                try:
+                    status = response.status_code
+                    retryAfter = response.headers.get('Retry-After') if status == 429 else None
+                    records = response.json() if status == 200 else None
+                finally:
+                    response.close()
+                if status == 429:
+                    rateLimited += 1
+                    if rateLimited >= cls.RATE_LIMIT_ATTEMPTS:
+                        raise RuntimeError('Ensembl returned HTTP 429 (rate limit; try again later).')
+                    time.sleep(cls._rateLimitWait(retryAfter, rateLimited))
+                    continue
+                if status >= 500:
+                    failures += 1
+                    if failures >= attempts:
+                        raise RuntimeError('Ensembl returned HTTP {} for a protein batch.'.format(status))
+                    time.sleep(failures)
+                    continue
+                if status != 200:
+                    raise RuntimeError('Ensembl rejected a protein batch (HTTP {}).'.format(status))
+                break
+            for record in records:
+                protein = cls.getEnsemblProteinId(record.get('query') or record.get('id'))
+                sequence = str(record.get('seq') or '').upper().rstrip('*')
+                if protein in batch and sequence:
+                    cls.cacheUniParcSequence(path(protein), protein, sequence)
+        result = {}
+        for protein in sorted(proteins):
+            if os.path.isfile(path(protein)):
+                result.update(cls.readUniParcFasta(path(protein), {protein}))
+        return result
+
+
     @classmethod
     def getUniParcResponse(cls, accession, session):
         import requests
@@ -472,18 +633,21 @@ class ProtVEPToAminoacids(OmicsProtocol):
     @classmethod
     def buildMutationReport(cls, annotations, proteinFasta, directory, expression,
                             expressionColumn='', minimumFPKM=0, peptideLength=25,
-                            cacheDirectory=None):
+                            cacheDirectory=None, useEnsembl=False, aggregateSymbols=False):
         """Write reference-compatible candidates.csv and detailed mutation records.
 
         UniParc proteins, exact SYMBOL/gene_short_name matching, first FPKM per
         symbol, zero for absent symbols, and first unique mutant sequence follow
-        the supplied script. Windows now contain exactly peptideLength residues,
+        the supplied script. With aggregateSymbols the FPKM of every row of a
+        symbol is added instead of keeping the first, giving gene-level values. Windows now contain exactly peptideLength residues,
         centred on the mutation (25 by default). Terminal, ambiguous and mismatched
         effects are reported instead of sliced incorrectly or fabricated.
 
         A local UniParc FASTA permits offline reproduction. Otherwise use cached
         UniProt REST responses; all used sequences are saved with the result.
         Unlike the original script, failed requests cannot reuse a prior nseq.
+        With useEnsembl, rows without a UniParc accession use their ENSP and the
+        protein comes from Ensembl.
         """
         import math
         if not isinstance(peptideLength, int) or isinstance(peptideLength, bool) or peptideLength < 1 or peptideLength % 2 == 0:
@@ -492,39 +656,49 @@ class ProtVEPToAminoacids(OmicsProtocol):
             raise ValueError('Minimum FPKM must be finite and nonnegative.')
         if not expression:
             raise ValueError('Cufflinks/Cuffdiff expression is required.')
-        values = cls.readSymbolExpression(expression, expressionColumn)
+        values = cls.readSymbolExpression(expression, expressionColumn, aggregateSymbols)
         os.makedirs(directory, exist_ok=True)
-        requested = cls.getRequestedUniParcIds(annotations)
-        proteins = cls.getMutationProteins(proteinFasta, requested, cacheDirectory or os.path.join(directory, 'uniparc_cache'))
+        requested, ensembl = cls.getRequestedProteinIds(annotations, useEnsembl)
+        proteins = cls.getMutationProteins(proteinFasta, requested,
+                                           cacheDirectory or os.path.join(directory, 'uniparc_cache'), ensembl)
         with open(os.path.join(directory, 'reference_sequences.fasta'), 'w') as handle:
             for accession, sequence in sorted(proteins.items()):
                 handle.write('>{}\n{}\n'.format(accession, sequence))
-        return cls.writeMutationReport(annotations, proteins, values, directory, peptideLength, minimumFPKM)
+        return cls.writeMutationReport(annotations, proteins, values, directory, peptideLength, minimumFPKM,
+                                       useEnsembl)
 
 
     @classmethod
-    def getRequestedUniParcIds(cls, annotations):
-        requested = {cls.getUniParcId(row.get('UNIPARC')) for row in iterVepRows(annotations)
-                     if row.get('SYMBOL') not in (None, '', '-')
-                     and 'missense_variant' in row['Consequence'].replace('&', ',').split(',')}
-        requested.discard(None)
-        return requested
+    def getRequestedProteinIds(cls, annotations, useEnsembl=False):
+        """Return (UniParc accessions, ENSPs) needed by the missense rows."""
+        uniparc, ensembl = set(), set()
+        for row in iterVepRows(annotations):
+            if row.get('SYMBOL') in (None, '', '-') or \
+                    'missense_variant' not in row['Consequence'].replace('&', ',').split(','):
+                continue
+            protein, _ = cls.getProteinKey(row, useEnsembl)
+            if protein:
+                (uniparc if protein.startswith('UPI') else ensembl).add(protein)
+        return uniparc, ensembl
 
 
     @classmethod
-    def getMutationProteins(cls, proteinFasta, requested, cacheDirectory):
+    def getMutationProteins(cls, proteinFasta, requested, cacheDirectory, ensembl=()):
         import requests
         if proteinFasta:
-            return cls.readUniParcFasta(proteinFasta, requested)
+            return cls.readUniParcFasta(proteinFasta, set(requested) | set(ensembl))
         with requests.Session() as session:
             cls.prefetchUniParcSequences(requested, cacheDirectory, session)
-            return {accession: sequence for accession in sorted(requested)
-                    for sequence in [cls.fetchUniParcSequence(accession, cacheDirectory, session)]
-                    if sequence is not None}
+            proteins = {accession: sequence for accession in sorted(requested)
+                        for sequence in [cls.fetchUniParcSequence(accession, cacheDirectory, session)]
+                        if sequence is not None}
+            if ensembl:
+                proteins.update(cls.fetchEnsemblSequences(ensembl, os.path.join(cacheDirectory, 'ensembl'), session))
+            return proteins
 
 
     @classmethod
-    def getMutationChangeError(cls, row):
+    def getMutationChangeError(cls, row, useEnsembl=False):
         aminoAcids = set('ACDEFGHIKLMNPQRSTVWY')
         change = row['Amino_acids'].split('/')
         position = row['Protein_position']
@@ -532,8 +706,9 @@ class ProtVEPToAminoacids(OmicsProtocol):
             return 'not_missense'
         if row['Feature_type'] != 'Transcript':
             return 'not_transcript'
-        if not cls.getUniParcId(row.get('UNIPARC')):
-            return 'missing_or_ambiguous_uniparc'
+        protein, reason = cls.getProteinKey(row, useEnsembl)
+        if not protein:
+            return reason
         if not row.get('SYMBOL') or row['SYMBOL'] == '-':
             return 'missing_symbol'
         if len(change) != 2 or any(aa not in aminoAcids for aa in change) or change[0] == change[1]:
@@ -544,14 +719,14 @@ class ProtVEPToAminoacids(OmicsProtocol):
 
 
     @classmethod
-    def getMutationPeptide(cls, row, proteins, values, flank, minimumFPKM):
-        reason = cls.getMutationChangeError(row)
+    def getMutationPeptide(cls, row, proteins, values, flank, minimumFPKM, useEnsembl=False):
+        reason = cls.getMutationChangeError(row, useEnsembl)
         if reason:
             return None, reason
-        protein = cls.getUniParcId(row.get('UNIPARC'))
+        protein, _ = cls.getProteinKey(row, useEnsembl)
         sequence = proteins.get(protein, '')
         if not sequence:
-            return None, 'missing_uniparc_protein'
+            return None, 'missing_uniparc_protein' if protein.startswith('UPI') else 'missing_ensembl_protein'
         position = int(row['Protein_position']) - 1
         change = row['Amino_acids'].split('/')
         if position >= len(sequence) or sequence[position] != change[0]:
@@ -570,7 +745,8 @@ class ProtVEPToAminoacids(OmicsProtocol):
 
 
     @classmethod
-    def writeMutationReport(cls, annotations, proteins, values, directory, peptideLength, minimumFPKM):
+    def writeMutationReport(cls, annotations, proteins, values, directory, peptideLength, minimumFPKM,
+                            useEnsembl=False):
         import csv
         fields = ['effect_id', 'variant', 'location', 'allele', 'gene_id', 'symbol', 'transcript_id',
                   'protein_id', 'consequence', 'protein_position', 'reference_aa', 'mutant_aa',
@@ -588,9 +764,10 @@ class ProtVEPToAminoacids(OmicsProtocol):
             candidateWriter.writerow(['seq', 'symbol', 'FPKM'])
             accepted, seen = 0, set()
             for row in iterVepRows(annotations):
-                peptide, reason = cls.getMutationPeptide(row, proteins, values, flank, minimumFPKM)
+                peptide, reason = cls.getMutationPeptide(row, proteins, values, flank, minimumFPKM, useEnsembl)
                 if reason:
-                    rejectWriter.writerow([row['Uploaded_variation'], row['Feature'], row.get('UNIPARC', ''), reason])
+                    protein = row.get('UNIPARC') if row.get('UNIPARC') not in (None, '', '-') else row.get('ENSP', '')
+                    rejectWriter.writerow([row['Uploaded_variation'], row['Feature'], protein, reason])
                     continue
                 protein, position, change, fpkm, start, end, reference, mutant = peptide
                 accepted += 1

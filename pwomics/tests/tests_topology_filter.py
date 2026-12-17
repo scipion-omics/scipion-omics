@@ -11,12 +11,13 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
 from pwomics.objects import Proteome, SetOfProteomes
-from pwomics.protocols.protocol_topology_filter import ProtTopologyFilter
-from pwomics.utils.utilsProteome import (classifyTmbedLabels, countTopologySegments, getFastaIds,
-                                        iterThreeLine, iterTmbedPredictions, readStats,
-                                        splitFastaChunks)
+from pwomics.protocols.proteomics.protocol_topology_filter import ProtTopologyFilter
+from pwomics.utils.utilsProteome import (TOPOLOGY_CLASSES, classifyTmbedLabels,
+                                        countTopologySegments, getFastaIds, iterThreeLine,
+                                        iterTmbedPredictions, readStats, splitFastaChunks)
 from pwomics.viewers.viewer_proteome_filters import (filterTableRows, plotFilterBarplot,
-                                                    plotRetentionHeatmap, topologyClassRows)
+                                                    plotRetentionHeatmap, topologyClassLabel,
+                                                    topologyClassRows)
 
 FASTA = ('>P_TM1 two helix protein\nMKTAYIAKQRQISFVKSHFSRQ\n'
          '>P_GLOB cytoplasmic protein\nMGLSDGEWQQVLNVWGKVEAD\n'
@@ -179,7 +180,7 @@ class TestTopologyFilter(unittest.TestCase):
             fakeDeepTMHMM(args)
 
     def _predict(self):
-        with patch('pwomics.protocols.protocol_topology_filter.Plugin.runCondaCommand',
+        with patch('pwomics.protocols.proteomics.protocol_topology_filter.Plugin.runCondaCommand',
                    side_effect=self._fakeRun) as run:
             for proteome in self.protocol.inputProteomes.get().iterProteomes():
                 self.protocol.predictStep(proteome.getObjId())
@@ -224,7 +225,7 @@ class TestTopologyFilter(unittest.TestCase):
         self.assertEqual(getFastaIds(proteome.getProteinFile()), ['P_TM1', 'P_BETA'])
 
     def testTMbedCommand(self):
-        with patch('pwomics.protocols.protocol_topology_filter.Plugin.getTMbedModelDir',
+        with patch('pwomics.protocols.proteomics.protocol_topology_filter.Plugin.getTMbedModelDir',
                    return_value='/models/t5'):
             run = self._predict()
         arguments = shlex.split(run.call_args.args[1])
@@ -277,7 +278,7 @@ class TestTopologyFilter(unittest.TestCase):
         self.assertTrue(any('external server' in w for w in self.protocol._warnings()))
 
     def testFailedRunStopsAndMissingPredictionsAreReported(self):
-        with patch('pwomics.protocols.protocol_topology_filter.Plugin.runCondaCommand'):
+        with patch('pwomics.protocols.proteomics.protocol_topology_filter.Plugin.runCondaCommand'):
             with self.assertRaisesRegex(RuntimeError, 'TMbed produced no tmbed.pred'):
                 self.protocol.predictStep(self.inputProteomes.getProteomeById(1).getObjId())
 
@@ -346,6 +347,16 @@ class TestProteomeFilterViewerData(unittest.TestCase):
         classes, rows = topologyClassRows(self.ENTRIES)
         self.assertEqual(classes, ['TM', 'GLOB', 'BETA'])
         self.assertEqual(rows, [('Bug one (GCF_1.1)', 4, 6, 0), ('GCF_3.1', 5, 0, 0)])
+
+    def testClassesAreNamedInFull(self):
+        self.assertEqual(topologyClassLabel('TM'), 'Transmembrane (helix)')
+        self.assertEqual(topologyClassLabel('SP+TM'), 'Transmembrane + signal peptide')
+        self.assertEqual(topologyClassLabel('GLOB'), 'Globular (soluble)')
+        # Every class the predictors report has a name.
+        for name in TOPOLOGY_CLASSES:
+            self.assertNotEqual(topologyClassLabel(name), name)
+        # An unknown class is shown as it comes.
+        self.assertEqual(topologyClassLabel('NEW'), 'NEW')
 
     def testPlotsOnlyFilteredOrganisms(self):
         figure, ax = plt.subplots()

@@ -20,13 +20,13 @@ from pwem.objects import Sequence, SetOfSequences
 from pyworkflow.object import Integer
 
 from pwomics.constants import EGGNOG_DB_FILES, EGGNOG_DB_URL
-from pwomics.protocols.protocol_eggnog_mapper import (ProtEggNOGMapper,
+from pwomics.protocols.proteomics.protocol_eggnog_mapper import (ProtEggNOGMapper,
                                                                missingEggnogFiles)
 from pwomics.utils.utilsProteome import (getFastaIds, iterEggnogAnnotations, readStats,
                                         splitEggnogTerms)
 from pwomics.viewers.viewer_eggnog import annotationRows, plotCogCategories
 
-RUN_CONDA = 'pwomics.protocols.protocol_eggnog_mapper.Plugin.runCondaCommand'
+RUN_CONDA = 'pwomics.protocols.proteomics.protocol_eggnog_mapper.Plugin.runCondaCommand'
 
 COLUMNS = ('query', 'seed_ortholog', 'evalue', 'score', 'eggNOG_OGs', 'max_annot_lvl',
            'COG_category', 'Description', 'Preferred_name', 'GOs', 'EC', 'KEGG_ko',
@@ -298,6 +298,15 @@ class TestEggnogDatabase(EggnogCase):
         repeated._clusterId = Integer(40)
         self.sequences.append(repeated)
         self.assertTrue(any('share the id ORG_C|UNKNOWN' in e for e in self.protocol._validate()))
+
+    def testMissingInputIsReported(self):
+        """The scheduler only waits for an input the protocol says is missing."""
+        self.protocol.inputSequences.set(None)
+        self.assertTrue(any('Select the input set of sequences' in e
+                            for e in self.protocol._validate()))
+        self.protocol.inputType.set(ProtEggNOGMapper.INPUT_PROTEOMES)
+        self.assertTrue(any('Select the input set of proteomes' in e
+                            for e in self.protocol._validate()))
 
 
 if __name__ == '__main__':

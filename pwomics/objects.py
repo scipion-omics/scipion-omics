@@ -1012,6 +1012,7 @@ class MutationReport(data.EMFile):
         self._proteinFasta = pwobj.String(kwargs.get('proteinFasta'))
         self._expressionColumn = pwobj.String(kwargs.get('expressionColumn'))
         self._minimumFPKM = pwobj.Float(kwargs.get('minimumFPKM', 0))
+        self._expressionLevel = pwobj.String(kwargs.get('expressionLevel'))
 
     def getMutationsFile(self):
         return self._mutationsFile.get()
@@ -1042,6 +1043,10 @@ class MutationReport(data.EMFile):
 
     def getMinimumFPKM(self):
         return self._minimumFPKM.get()
+
+    def getExpressionLevel(self):
+        """Whether FPKM is an isoform value or the sum over a gene's rows."""
+        return self._expressionLevel.get()
 
     def getFiles(self):
         return [path for path in (self.getFileName(), self.getPeptidesFile(),

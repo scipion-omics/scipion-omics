@@ -28,7 +28,7 @@ from pyworkflow.protocol.params import EnumParam, FloatParam, PointerParam
 from pwomics import Plugin
 from pwomics.constants import AMRTARGETS_DIC, BLAST_DIC
 from pwomics.objects import SetOfProteomes
-from pwomics.protocols.protocol_proteome_base import ProteomeInputMixin, proteomeEntry
+from pwomics.protocols.proteomics.protocol_proteome_base import ProteomeInputMixin, proteomeEntry
 from pwomics.utils.utilsProteome import (BLAST_OUTFMT, buildFilterStats, filterFastaByIds,
                                         getFastaIds, getHomologousIds, iterFastaRecords,
                                         iterSequenceRecords, readStats, writeFastaRecords,

@@ -124,6 +124,101 @@ class TestVEPToAminoacids(unittest.TestCase):
         self.assertEqual(rows[0]['FPKM'], '2.5')
         self.assertEqual(candidates[0]['FPKM'], '2.5')
 
+    def testGeneLevelAddsEveryIsoformOfTheSymbol(self):
+        with open(self.expression, 'a') as handle:
+            handle.write('T2\tGene1\t100\nT3\tOtherGene\t7\n')
+        rows, _, candidates = self._run(aggregateSymbols=True)
+        self.assertEqual(rows[0]['FPKM'], '102.5')
+        self.assertEqual(candidates[0]['FPKM'], '102.5')
+
+    def testGeneLevelKeepsUnmatchedSymbolAtZero(self):
+        self._writeRows([('v1', 'T1', '20', 'Y/A', ACCESSION, 'UnknownGene')])
+        rows, rejected, _ = self._run(aggregateSymbols=True)
+        self.assertFalse(rejected)
+        self.assertEqual(rows[0]['FPKM'], '0.0')
+
+    def testGeneLevelKeepsExpressedGeneWhoseFirstIsoformIsZero(self):
+        """A guided assembly leaves most isoforms at zero; the gene is expressed."""
+        with open(self.expression, 'w') as handle:
+            handle.write('tracking_id\tgene_short_name\tFPKM\nT1\tGene1\t0\nT2\tGene1\t40\n')
+        rows, rejected, candidates = self._run(minimumFPKM=1)
+        self.assertFalse(candidates)
+        self.assertEqual(rejected[0]['reason'], 'below_expression_threshold')
+        rows, rejected, candidates = self._run(minimumFPKM=1, aggregateSymbols=True)
+        self.assertFalse(rejected)
+        self.assertEqual(rows[0]['FPKM'], '40.0')
+
+    def testGeneLevelAddsTheSelectedCuffdiffConditionOnly(self):
+        with open(self.expression, 'w') as handle:
+            handle.write('tracking_id\tgene_short_name\ttumor_FPKM\tnormal_FPKM\n'
+                         'T1\tGene1\t4\t1\nT2\tGene1\t6\t2\n')
+        rows, _, _ = self._run(expressionColumn='tumor_FPKM', aggregateSymbols=True)
+        self.assertEqual(rows[0]['FPKM'], '10.0')
+        rows, _, _ = self._run(expressionColumn='normal_FPKM', aggregateSymbols=True)
+        self.assertEqual(rows[0]['FPKM'], '3.0')
+
+    def testGeneLevelIgnoresRowsWithoutSymbol(self):
+        with open(self.expression, 'a') as handle:
+            handle.write('T2\t-\t100\nT3\t\t100\n')
+        self.assertEqual(ProtVEPToAminoacids.readSymbolExpression(self.expression, aggregate=True),
+                         {'Gene1': 2.5})
+
+    def testGeneLevelReadsGenesFileWhenTheInputProvidesIt(self):
+        genes = os.path.join(self.work.name, 'genes.fpkm_tracking')
+        with open(genes, 'w') as handle:
+            handle.write('tracking_id\tgene_short_name\tFPKM\nG1\tGene1\t55\n')
+        protocol = ProtVEPToAminoacids(workingDir=self.work.name)
+        protocol.inputExpression.set(RNASeqExpression(filename=self.expression, genesFile=genes))
+        self.assertEqual(protocol._getExpressionFile(), self.expression)
+        protocol.expressionLevel.set(ProtVEPToAminoacids.LEVEL_GENE)
+        self.assertEqual(protocol._getExpressionFile(), genes)
+        self.assertTrue(protocol._isGeneLevel())
+
+    def testGeneLevelFallsBackToTheIsoformTable(self):
+        protocol = ProtVEPToAminoacids(workingDir=self.work.name)
+        missing = os.path.join(self.work.name, 'absent.fpkm_tracking')
+        protocol.inputExpression.set(RNASeqExpression(filename=self.expression, genesFile=missing))
+        protocol.expressionLevel.set(ProtVEPToAminoacids.LEVEL_GENE)
+        self.assertEqual(protocol._getExpressionFile(), self.expression)
+        protocol.inputExpression.set(None)
+        self.assertEqual(protocol._getExpressionFile(), '')
+
+    def testIsoformLevelIsTheDefaultAndRecordedInTheOutput(self):
+        protocol = ProtVEPToAminoacids(workingDir=os.path.join(self.work.name, 'level'))
+        protocol.inputAnnotations.set(VariantAnnotation(filename=self.vep))
+        protocol.inputExpression.set(RNASeqExpression(filename=self.expression))
+        protocol.proteinFasta.set(self.fasta)
+        self.assertEqual(protocol.expressionLevel.get(), ProtVEPToAminoacids.LEVEL_ISOFORM)
+        self.assertFalse(protocol._isGeneLevel())
+        self.assertEqual(protocol._validate(), [])
+        protocol.convertStep()
+        outputs = {}
+        with patch.object(protocol, '_defineOutputs', side_effect=lambda **kw: outputs.update(kw)), \
+                patch.object(protocol, '_defineSourceRelation'):
+            protocol.createOutputStep()
+        self.assertEqual(outputs['outputMutations'].getExpressionLevel(), 'Isoform (reference pipeline)')
+        self.assertTrue(any('Expression level: Isoform' in line for line in protocol._summary()))
+
+    def testGeneLevelRunThroughTheProtocol(self):
+        with open(self.expression, 'w') as handle:
+            handle.write('tracking_id\tgene_short_name\tFPKM\nT1\tGene1\t0\nT2\tGene1\t40\n')
+        protocol = ProtVEPToAminoacids(workingDir=os.path.join(self.work.name, 'gene'))
+        protocol.inputAnnotations.set(VariantAnnotation(filename=self.vep))
+        protocol.inputExpression.set(RNASeqExpression(filename=self.expression))
+        protocol.proteinFasta.set(self.fasta)
+        protocol.expressionLevel.set(ProtVEPToAminoacids.LEVEL_GENE)
+        protocol.minimumFPKM.set(1)
+        protocol.convertStep()
+        outputs = {}
+        with patch.object(protocol, '_defineOutputs', side_effect=lambda **kw: outputs.update(kw)), \
+                patch.object(protocol, '_defineSourceRelation'):
+            protocol.createOutputStep()
+        report = outputs['outputMutations']
+        self.assertEqual(report.getExpressionLevel(), 'Gene')
+        with open(report.getFileName()) as handle:
+            self.assertEqual([row['FPKM'] for row in csv.DictReader(handle)], ['40.0'])
+        self.assertTrue(any('Expression level: Gene' in line for line in protocol._summary()))
+
     def testSymbolJoinRatherThanTranscriptJoin(self):
         self._writeRows([('v1', 'different_transcript', '20', 'Y/A', ACCESSION, 'Gene1')])
         rows, _, _ = self._run()
@@ -152,7 +247,7 @@ class TestVEPToAminoacids(unittest.TestCase):
         rows, rejected, _ = self._run()
         self.assertFalse(rows)
         self.assertEqual([row['reason'] for row in rejected],
-                         ['missing_or_ambiguous_uniparc', 'missing_or_ambiguous_uniparc', 'missing_symbol'])
+                         ['missing_uniparc', 'ambiguous_uniparc', 'missing_symbol'])
 
     def testReferenceMismatchAndUnsupportedChanges(self):
         self._writeRows([('v1', 'T1', '20', 'A/Y', ACCESSION, 'Gene1'),
@@ -326,3 +421,96 @@ class TestUniParcDownloads(unittest.TestCase):
             ProtVEPToAminoacids.prefetchUniParcSequences({ACCESSION}, self.cache, session)
         self.assertEqual(session.get.call_count, ProtVEPToAminoacids.RATE_LIMIT_ATTEMPTS)
         self.assertEqual(sleep.call_args_list[0].args[0], 2)  # exponential without Retry-After
+
+
+ENSP = 'ENSP00000770223'
+
+
+class TestEnsemblFallback(unittest.TestCase):
+    """Rows without a UniParc accession use their ENSP and an Ensembl protein (network mocked)."""
+
+    def setUp(self):
+        self.work = tempfile.TemporaryDirectory(prefix='test_ensembl_')
+        self.addCleanup(self.work.cleanup)
+        self.vep = os.path.join(self.work.name, 'vep.tsv')
+        self.expression = os.path.join(self.work.name, 'isoforms.fpkm_tracking')
+        self.cache = os.path.join(self.work.name, 'cache')
+        with open(self.expression, 'w') as handle:
+            handle.write('tracking_id\tgene_short_name\tFPKM\nT1\tGene1\t2.5\n')
+        with open(self.vep, 'w') as handle:
+            handle.write(HEADER)
+            for variant, uniparc, ensp in (('v1', '', ENSP + '.1'), ('v2', '', ''), ('v3', ACCESSION, ENSP)):
+                handle.write('{}\t1:10\tC\tG1\tT1\tTranscript\tmissense_variant\t20\tY/A\t'
+                             'UNIPARC={};ENSP={};SYMBOL=Gene1\n'.format(variant, uniparc, ensp))
+
+    def _session(self, ensemblRecords):
+        session = Mock()
+        session.get.return_value = Mock(status_code=200, text='>{}\n{}\n'.format(ACCESSION, PROTEIN))
+        session.post.return_value = Mock(status_code=200, headers={}, json=Mock(return_value=ensemblRecords))
+        return session
+
+    def _run(self, session, useEnsembl):
+        directory = os.path.join(self.work.name, 'report')
+        with patch('requests.Session') as factory:
+            factory.return_value.__enter__.return_value = session
+            ProtVEPToAminoacids.buildMutationReport(self.vep, None, directory, expression=self.expression,
+                                                    cacheDirectory=self.cache, useEnsembl=useEnsembl)
+        tables = []
+        for filename in ('mutations.tsv', 'rejected.tsv'):
+            with open(os.path.join(directory, filename)) as handle:
+                tables.append(list(csv.DictReader(handle, delimiter='\t')))
+        return tables, directory
+
+    def testFallbackUsesEnsemblProtein(self):
+        session = self._session([{'id': ENSP, 'query': ENSP, 'seq': PROTEIN + '*'}])
+        (rows, rejected), directory = self._run(session, useEnsembl=True)
+        self.assertEqual([(row['variant'], row['protein_id']) for row in rows], [('v1', ENSP), ('v3', ACCESSION)])
+        self.assertEqual(rows[0]['mutant_peptide'], 'IKLMNPQRSTVWAACDEFGHIKLMN')
+        self.assertEqual([(row['variant'], row['reason']) for row in rejected], [('v2', 'missing_uniparc')])
+        self.assertEqual(session.post.call_args.kwargs['json'], {'ids': [ENSP], 'type': 'protein'})
+        with open(os.path.join(directory, 'reference_sequences.fasta')) as handle:
+            self.assertIn('>{}\n{}\n'.format(ENSP, PROTEIN), handle.read())
+        self.assertEqual(ProtVEPToAminoacids.countEnsemblEffects(os.path.join(directory, 'mutations.tsv')), 1)
+        session.post.reset_mock()
+        self._run(session, useEnsembl=True)
+        session.post.assert_not_called()  # served from the cache
+
+    def testWithoutFallbackKeepsReferenceBehaviour(self):
+        session = self._session([])
+        (rows, rejected), _ = self._run(session, useEnsembl=False)
+        self.assertEqual([row['variant'] for row in rows], ['v3'])
+        self.assertEqual([(row['variant'], row['protein_id'], row['reason']) for row in rejected],
+                         [('v1', ENSP + '.1', 'missing_uniparc'), ('v2', '', 'missing_uniparc')])
+        session.post.assert_not_called()
+
+    def testUnknownEnsemblProteinIsRejected(self):
+        (rows, rejected), _ = self._run(self._session([]), useEnsembl=True)
+        self.assertEqual([row['variant'] for row in rows], ['v3'])
+        self.assertEqual([(row['variant'], row['reason']) for row in rejected],
+                         [('v1', 'missing_ensembl_protein'), ('v2', 'missing_uniparc')])
+
+    def testBatchesAndRateLimit(self):
+        proteins = {'ENSP{:011d}'.format(index) for index in range(1, 61)}
+        def answer(url, json=None, headers=None, timeout=None):
+            return Mock(status_code=200, headers={},
+                        json=Mock(return_value=[{'id': p, 'query': p, 'seq': PROTEIN} for p in json['ids']]))
+        limited = Mock(status_code=429, headers={'Retry-After': '3'})
+        session = Mock()
+        session.post.side_effect = [limited] + [answer(None, json={'ids': ids}) for ids in
+                                                (sorted(proteins)[:50], sorted(proteins)[50:])]
+        with patch('time.sleep') as sleep:
+            result = ProtVEPToAminoacids.fetchEnsemblSequences(proteins, self.cache, session)
+        self.assertEqual(len(result), 60)
+        self.assertEqual(session.post.call_count, 3)
+        self.assertEqual(sleep.call_args.args[0], 3)
+
+    def testOfflineFastaWithEnsemblProtein(self):
+        fasta = os.path.join(self.work.name, 'snapshot.fasta')
+        with open(fasta, 'w') as handle:
+            handle.write('>{}\n{}\n>{}\n{}\n'.format(ACCESSION, PROTEIN, ENSP, PROTEIN))
+        directory = os.path.join(self.work.name, 'offline')
+        ProtVEPToAminoacids.buildMutationReport(self.vep, fasta, directory, expression=self.expression,
+                                                useEnsembl=True)
+        with open(os.path.join(directory, 'mutations.tsv')) as handle:
+            self.assertEqual([row['protein_id'] for row in csv.DictReader(handle, delimiter='\t')],
+                             [ENSP, ACCESSION])

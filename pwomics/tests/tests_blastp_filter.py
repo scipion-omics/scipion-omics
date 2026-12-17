@@ -14,12 +14,12 @@ from unittest.mock import patch
 from pwem.objects import Sequence, SetOfSequences
 
 from pwomics.objects import Proteome, SetOfProteomes
-from pwomics.protocols.protocol_blastp_filter import ProtBlastpFilter
+from pwomics.protocols.proteomics.protocol_blastp_filter import ProtBlastpFilter
 from pwomics.utils.utilsProteome import (BLAST_COLUMNS, getBestHits, getFastaIds,
                                         getHomologousIds, iterBlastHits, readStats)
 from pwomics.viewers.viewer_proteome_filters import bestHitRows
 
-RUN_CONDA = 'pwomics.protocols.protocol_blastp_filter.Plugin.runCondaCommand'
+RUN_CONDA = 'pwomics.protocols.proteomics.protocol_blastp_filter.Plugin.runCondaCommand'
 
 FASTA = ('>P_HUMAN_LIKE kinase\nMKTAYIAKQRQISFVKSHFSRQ\n'
          '>P_UNIQUE bacterial only\nMGLSDGEWQQVLNVWGKVEAD\n'

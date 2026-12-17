@@ -9,3 +9,14 @@
   - Continue repeats the steps of a run whose inputs or parameters were changed (all protocols
     derive from OmicsProtocol). Runs made with earlier versions repeat all their steps the
     first time they are continued.
+  - eggNOG-mapper and target prioritisation report a missing or empty input, so Scipion's
+    scheduler waits for the previous protocol instead of launching them at once. Chaining
+    the whole antimicrobial target workflow with scheduled runs now works.
+  - VEP to amino acids: rows whose VEP cache has no UniParc accession (recent Ensembl
+    transcripts) take their protein from the Ensembl REST API by ENSP (option on by
+    default). Rejection reasons now tell missing_uniparc from ambiguous_uniparc.
+  - VEP to amino acids: new "Expression level" option. Isoform (default) keeps the first
+    isoform FPKM of each symbol, as the reference pipeline does; Gene adds every row of a
+    symbol, reading genes.fpkm_tracking when the input provides it. A guided Cufflinks
+    assembly (-g) leaves most assembled isoforms at zero, so with the isoform level a
+    minimum FPKM above zero discards candidates of expressed genes.

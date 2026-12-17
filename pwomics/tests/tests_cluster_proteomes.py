@@ -19,13 +19,13 @@ from pwem.objects import Sequence, SetOfSequences
 from pyworkflow.object import String
 
 from pwomics.objects import Proteome, SetOfProteomes
-from pwomics.protocols.protocol_cluster_proteomes import ProtClusterProteomes
+from pwomics.protocols.proteomics.protocol_cluster_proteomes import ProtClusterProteomes
 from pwomics.utils.utilsProteome import (cdhitWordSize, getFastaIds, iterFastaRecords,
                                         parseCdHitClusters, readStats, splitOrganismId)
 from pwomics.viewers.viewer_proteome_filters import (conservedClusterRows, plotClusterHistograms,
                                                     readClusters)
 
-RUN_CONDA = 'pwomics.protocols.protocol_cluster_proteomes.Plugin.runCondaCommand'
+RUN_CONDA = 'pwomics.protocols.proteomics.protocol_cluster_proteomes.Plugin.runCondaCommand'
 
 # Unrelated sequences: each family is identical across organisms, so any CD-HIT
 # threshold groups exactly the members of one family.

@@ -11,6 +11,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+
 from pwem.objects import Sequence, SetOfSequences
 from pyworkflow.object import String
 
@@ -18,7 +22,8 @@ from pwomics.objects import Proteome, SetOfProteomes
 from pwomics.protocols.proteomics.protocol_cluster_proteomes import ProtClusterProteomes
 from pwomics.utils.utilsProteome import (cdhitWordSize, getFastaIds, iterFastaRecords,
                                         parseCdHitClusters, readStats, splitOrganismId)
-from pwomics.viewers.viewer_proteome_filters import conservedClusterRows, readClusters
+from pwomics.viewers.viewer_proteome_filters import (conservedClusterRows, plotClusterHistograms,
+                                                    readClusters)
 
 RUN_CONDA = 'pwomics.protocols.proteomics.protocol_cluster_proteomes.Plugin.runCondaCommand'
 
@@ -230,6 +235,10 @@ class TestClusterProteomes(ClusterCase):
         rows = conservedClusterRows(clusters)
         self.assertEqual([row[1:4] for row in rows], [(4, 3, 'GCF_A.1|X1'), (2, 2, 'GCF_A.1|Y1')])
         self.assertEqual(rows[0][4], 'protein of GCF_A.1')
+        figure, (sizeAx, organismAx) = plt.subplots(1, 2)
+        self.addCleanup(plt.close, figure)
+        plotClusterHistograms(sizeAx, organismAx, clusters, 2, 2)
+        self.assertEqual(sum(patch.get_height() for patch in sizeAx.patches), 3)
 
     def testValidation(self):
         self.assertEqual(self.protocol._validate(), [])

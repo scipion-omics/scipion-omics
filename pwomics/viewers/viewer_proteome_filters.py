@@ -122,6 +122,20 @@ def conservedClusterRows(clusters):
             for c in kept]
 
 
+def plotClusterHistograms(sizeAx, organismAx, clusters, minProteins, minOrganisms):
+    """Distribution of cluster sizes and of organisms per cluster, with the thresholds."""
+    for ax, key, threshold, label in ((sizeAx, 'size', minProteins, 'Proteins per cluster'),
+                                      (organismAx, 'organisms', minOrganisms, 'Organisms per cluster')):
+        values = [cluster[key] for cluster in clusters]
+        top = max(values + [threshold])
+        ax.hist(values, bins=np.arange(0.5, top + 1.5, 1), log=True)
+        ax.axvline(threshold - 0.5, color='red', linestyle='--',
+                   label='Minimum ({})'.format(threshold))
+        ax.set_xlabel(label)
+        ax.set_ylabel('Clusters')
+        ax.legend()
+
+
 def plotFilterBarplot(ax, entries):
     """Total versus kept proteins per organism, as analysis/plot.py draws them."""
     entries = filteredEntries(entries)
@@ -177,11 +191,14 @@ class ProteomeFilterViewer(ProtocolViewer):
             form.addParam('showHits', LabelParam, label='Best BLASTP hit per protein')
         if isinstance(self.protocol, ProtClusterProteomes):
             form.addParam('showClusters', LabelParam, label='Conserved clusters')
+            form.addParam('showClusterHistograms', LabelParam,
+                          label='Cluster size and organisms (histograms)')
 
     def _getVisualizeDict(self):
         return {'showTable': self._showTable, 'showBarplot': self._showBarplot,
                 'showHeatmap': self._showHeatmap, 'showClasses': self._showClasses,
-                'showHits': self._showHits, 'showClusters': self._showClusters}
+                'showHits': self._showHits, 'showClusters': self._showClusters,
+                'showClusterHistograms': self._showClusterHistograms}
 
     def _title(self):
         return '{} statistics'.format(self.protocol.getRunName())
@@ -283,3 +300,15 @@ class ProteomeFilterViewer(ProtocolViewer):
                   height=min(max(len(rows), 3), 25), width=1200)
         return []
 
+    def _showClusterHistograms(self, paramName=None):
+        try:
+            clusters = self._readClusters()
+        except RuntimeError as error:
+            return [self.errorMessage(str(error), self._title())]
+        plotter = EmPlotter(x=1, y=2, windowTitle=self._title(), figsize=(12, 5))
+        sizeAx = plotter.createSubPlot('Cluster size', 'Proteins per cluster', 'Clusters')
+        organismAx = plotter.createSubPlot('Conservation', 'Organisms per cluster', 'Clusters')
+        plotClusterHistograms(sizeAx, organismAx, clusters, self.protocol.minProteins.get(),
+                              self.protocol.minOrganisms.get())
+        plotter.tightLayout()
+        return [plotter]
